@@ -500,6 +500,7 @@
       if (message.type === "start_game") {
         if (!this.isHost || !this.room || this.room.players.length < 2) return;
         this.room.started = true;
+        this.persistHostState();
         const event = { kind: "event", type: "game_start", room: this.publicRoom() };
         this.emit("game_start", { room: event.room });
         this.publish(event);
@@ -508,6 +509,8 @@
       if (message.type === "restart_room") {
         if (!this.isHost) return;
         this.room.started = false;
+        this.currentGame = null;
+        this.persistHostState();
         const event = { kind: "event", type: "room_reset", room: this.publicRoom() };
         this.emit("room_reset", { room: event.room });
         this.publish(event);
@@ -515,6 +518,7 @@
       }
       if (message.type === "sync_game") {
         if (this.isHost) this.currentGame = message.game;
+        if (this.isHost) this.persistHostState();
         this.publish({ kind: "event", type: "game_state", game: message.game });
         return;
       }
@@ -552,6 +556,7 @@
         players: [{ id: 0, name, token: this.token, clientId: this.clientId, lastSeen: Date.now() }],
       };
       this.currentGame = null;
+      this.persistHostState();
       await this.subscribeRoom();
       this.startPresenceLoop();
       this.emit("joined", {
@@ -572,6 +577,38 @@
       if (this.roomCode && this.roomCode !== code) {
         this.roomCode = null;
         this.room = null;
+      }
+      if (tokenValue) {
+        const savedHost = this.readHostState(code, tokenValue);
+        if (savedHost) {
+          this.roomCode = code;
+          this.isHost = true;
+          this.hostClientId = this.clientId;
+          this.token = tokenValue;
+          this.playerId = 0;
+          this.room = savedHost.room;
+          this.currentGame = savedHost.game || null;
+          const hostPlayer = this.room.players.find((player) => player.id === 0);
+          if (hostPlayer) {
+            hostPlayer.clientId = this.clientId;
+            hostPlayer.lastSeen = Date.now();
+          }
+          this.room.lastActivity = Date.now();
+          const subscription = this.subscribeRoom();
+          this.startPresenceLoop();
+          this.persistHostState();
+          this.emit("joined", {
+            type: "joined",
+            token: this.token,
+            playerId: 0,
+            room: this.publicRoom(),
+            game: this.currentGame,
+            cursor: 0,
+          });
+          await subscription;
+          this.publishRoomState();
+          return;
+        }
       }
       this.roomCode = code;
       this.isHost = false;
@@ -709,6 +746,7 @@
         this.room.players.push(player);
       }
       this.room.lastActivity = Date.now();
+      this.persistHostState();
       this.publish({
         kind: "direct",
         target: message.from,
@@ -743,6 +781,7 @@
       } else {
         this.room.players = this.room.players.filter((item) => item.id !== player.id);
       }
+      this.persistHostState();
       this.publishRoomState();
       this.emit("room_state", { room: this.publicRoom() });
     }
@@ -751,6 +790,39 @@
       const room = this.publicRoom();
       if (!room) return;
       this.publish({ kind: "event", type: "room_state", room });
+    }
+
+    hostStorageKey(code = this.roomCode) {
+      return `world-tycoon-cloud-host-${code}`;
+    }
+
+    persistHostState() {
+      if (!this.isHost || !this.roomCode || !this.room) return;
+      try {
+        localStorage.setItem(
+          this.hostStorageKey(),
+          JSON.stringify({
+            token: this.token,
+            room: this.room,
+            game: this.currentGame || null,
+            savedAt: Date.now(),
+          }),
+        );
+      } catch {
+        // Persistence is optional in private browsing modes.
+      }
+    }
+
+    readHostState(code, token) {
+      try {
+        const raw = localStorage.getItem(this.hostStorageKey(code));
+        const saved = raw ? JSON.parse(raw) : null;
+        if (!saved || saved.token !== token || saved.room?.code !== code) return null;
+        if (!Array.isArray(saved.room.players) || !saved.room.players.length) return null;
+        return saved;
+      } catch {
+        return null;
+      }
     }
 
     startHeartbeat() {
@@ -789,6 +861,13 @@
           this.publish({ kind: "event", type: "error", message: "房主已离开房间。" });
         } else {
           this.publish({ kind: "leave_request", token: this.token });
+        }
+      }
+      if (this.isHost && this.roomCode) {
+        try {
+          localStorage.removeItem(this.hostStorageKey());
+        } catch {
+          // Ignore unavailable storage.
         }
       }
       this.stopJoinRetry();
