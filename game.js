@@ -470,6 +470,16 @@
     return `$${Math.round(value).toLocaleString("en-US")}`;
   }
 
+  function colorWithAlpha(color, alpha) {
+    const value = String(color || "").replace("#", "");
+    const hex = value.length === 3 ? value.split("").map((char) => char + char).join("") : value;
+    if (!/^[0-9a-f]{6}$/i.test(hex)) return `rgba(140, 71, 224, ${alpha})`;
+    const red = Number.parseInt(hex.slice(0, 2), 16);
+    const green = Number.parseInt(hex.slice(2, 4), 16);
+    const blue = Number.parseInt(hex.slice(4, 6), 16);
+    return `rgba(${red}, ${green}, ${blue}, ${alpha})`;
+  }
+
   function delay(ms) {
     return new Promise((resolve) => window.setTimeout(resolve, ms));
   }
@@ -597,6 +607,7 @@
       if (tile.type === "property") classes.push("country-tile");
       if (ownableTile(tile)) classes.push("ownable");
       if (prop?.mortgaged) classes.push("mortgaged");
+      if (owner) classes.push("owned");
 
       node.className = classes.join(" ");
       node.dataset.tileId = String(tile.id);
@@ -604,6 +615,12 @@
       node.style.gridRow = String(coordinate.row);
       node.style.gridColumn = String(coordinate.col);
       node.style.setProperty("--tile-color", tileColor(tile));
+      if (owner) {
+        node.style.setProperty("--owner-color", owner.color);
+        node.style.setProperty("--owner-wash", colorWithAlpha(owner.color, 0.32));
+        node.style.setProperty("--owner-wash-hover", colorWithAlpha(owner.color, 0.43));
+        node.style.setProperty("--owner-border", colorWithAlpha(owner.color, 0.9));
+      }
       node.title =
         owner
           ? `${tileLabel(tile)} · 所有者：${owner.name} · 租金 ${money(calculateRent(tile, owner.id, game?.lastRoll?.total || 7))}`
@@ -644,7 +661,7 @@
       }
 
       if (owner) {
-        html += `<span class="tile-owner-flag" style="--owner-color:${owner.color}"></span>`;
+        html += `<span class="tile-owner-flag" style="--owner-color:${owner.color}" title="所有者：${escapeHtml(owner.name)}">${escapeHtml(playerInitials(owner.name))}</span>`;
       }
       if (prop?.houses > 0) {
         const count = prop.houses === 5 ? 1 : prop.houses;
@@ -822,6 +839,8 @@
       dom.assetsBtn.disabled = true;
       dom.tradeBtn.disabled = true;
       dom.turnConsole.classList.remove("has-hint");
+      dom.turnConsole.classList.remove("ready-to-end");
+      dom.endTurnBtn.classList.remove("is-ready");
       dom.consoleHint.textContent = "创建房间并邀请 2—8 位朋友";
       return;
     }
@@ -835,6 +854,10 @@
     if (rollIcon) rollIcon.setAttribute("data-lucide", player.inJail ? "key-round" : "dices");
     dom.rollBtn.disabled = !canAct || game.phase !== "roll";
     dom.endTurnBtn.disabled = !canAct || game.phase !== "end";
+    dom.endTurnBtn.classList.toggle("is-ready", canAct && game.phase === "end");
+    dom.turnConsole.classList.toggle("ready-to-end", canAct && game.phase === "end");
+    const endTurnLabel = dom.endTurnBtn.querySelector("span");
+    if (endTurnLabel) endTurnLabel.textContent = game.phase === "end" ? "确认结束回合" : "结束回合";
     dom.assetsBtn.disabled = !canAct;
     dom.tradeBtn.disabled = !canAct || alivePlayers().length < 2;
     dom.bailBtn.hidden = !player.inJail || !canAct || game.phase !== "roll";
@@ -851,7 +874,7 @@
           ? "对子奖励：本回合再掷一次。"
           : "掷两颗骰子，移动你的旅行标记。";
     } else if (game.phase === "end") {
-      hint = "买地、抵押或交易可在结束回合前完成。";
+      hint = "操作已就绪，确认后把行动权交给下一位玩家。";
     } else if (game.phase === "action") {
       hint = "请先完成当前落点操作。";
     } else if (game.phase === "gameover") {
