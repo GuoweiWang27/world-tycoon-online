@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#130f1d">
+  <title>环球大亨 · 最多 8 人在线</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true"><i data-lucide="globe-2"></i></div>
+        <div>
+          <div class="brand-name">环球大亨</div>
+          <div class="brand-caption">WORLD EDITION · 2—8 人在线</div>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <div class="session-chip" id="sessionChip" hidden>
+          <span class="session-avatar" id="sessionAvatar">?</span>
+          <span class="session-copy">
+            <strong id="sessionName">玩家</strong>
+            <small id="sessionRoom">房间</small>
+          </span>
+        </div>
+        <div class="connection-pill" id="connectionPill" data-state="idle">
+          <i data-lucide="wifi"></i>
+          <span id="connectionLabel">未连接</span>
+        </div>
+        <div class="round-pill" id="roundPill">
+          <i data-lucide="flag"></i>
+          <span id="roundLabel">等待开局</span>
+        </div>
+        <button class="icon-button" id="rulesBtn" type="button" aria-label="查看规则" title="查看规则">
+          <i data-lucide="circle-help"></i>
+        </button>
+        <button class="icon-button" id="newGameBtn" type="button" aria-label="新游戏" title="新游戏">
+          <i data-lucide="rotate-ccw"></i>
+        </button>
+      </div>
+    </header>
+
+    <main class="game-layout" id="gameLayout">
+      <section class="board-section" aria-label="游戏棋盘">
+        <div class="board-frame">
+          <div class="board" id="board">
+            <div class="board-center">
+              <div class="center-map" aria-hidden="true">
+                <svg viewBox="0 0 620 330" role="presentation">
+                  <g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M54 99l20-24 38-7 22-19 28 12 12 28-16 20-27 3-11 18-34 2-18-15z"/>
+                    <path d="M161 73l16-18 28 5 12 16-16 20-28 6z"/>
+                    <path d="M175 184l26-16 25 16-5 36-19 32-19-23z"/>
+                    <path d="M285 71l25-18 30 9 13 14 43-13 52 9 28 26-8 23-37 2-16 13-35-5-21 15-29-9-24 13-24-22 8-30z"/>
+                    <path d="M311 145l26-12 35 9 16 31-13 35-21 31-32-4-24-33z"/>
+                    <path d="M423 173l28-8 28 19-3 29-30 14-30-20z"/>
+                    <path d="M492 217l38-12 35 14 13 26-23 20-46-3-25-24z"/>
+                    <path d="M509 74l22-12 24 13-5 22-30 4z"/>
+                  </g>
+                  <g fill="currentColor">
+                    <circle cx="92" cy="88" r="4"/>
+                    <circle cx="186" cy="189" r="4"/>
+                    <circle cx="288" cy="127" r="4"/>
+                    <circle cx="371" cy="107" r="4"/>
+                    <circle cx="337" cy="196" r="4"/>
+                    <circle cx="448" cy="198" r="4"/>
+                    <circle cx="524" cy="236" r="4"/>
+                    <circle cx="432" cy="75" r="4"/>
+                  </g>
+                </svg>
+              </div>
+              <div class="center-wordmark">
+                <span class="center-kicker">THE WORLD EDITION</span>
+                <h1>环球<br><strong>大亨</strong></h1>
+                <p>11 个国家 · 32 处产业</p>
+              </div>
+              <div class="turn-console" id="turnConsole">
+                <div class="console-turn">
+                  <span class="console-label">当前回合</span>
+                  <strong id="centerPlayerName">等待开局</strong>
+                </div>
+                <div class="dice-pair" id="dicePair" aria-live="polite">
+                  <div class="die" data-value="1" id="die1"></div>
+                  <div class="die" data-value="1" id="die2"></div>
+                </div>
+                <div class="console-actions">
+                  <button class="primary-button" id="rollBtn" type="button" disabled>
+                    <i data-lucide="dices"></i>
+                    <span>掷骰子</span>
+                  </button>
+                  <button class="secondary-button compact" id="endTurnBtn" type="button" disabled>
+                    <span>结束回合</span>
+                    <i data-lucide="arrow-right"></i>
+                  </button>
+                </div>
+                <div class="console-hint" id="consoleHint">创建房间并邀请 2—8 位朋友</div>
+              </div>
+            </div>
+            <div class="tokens-layer" id="tokensLayer" aria-hidden="true"></div>
+            <div class="effects-layer" id="effectsLayer" aria-hidden="true"></div>
+          </div>
+        </div>
+      </section>
+
+      <aside class="sidebar">
+        <section class="panel current-panel">
+          <div class="current-head">
+            <div>
+              <span class="section-kicker">ON TURN</span>
+              <h2 id="currentPlayerName">准备开局</h2>
+            </div>
+            <div class="cash-display" id="currentCash">$1,500</div>
+          </div>
+          <div class="turn-meta">
+            <div class="current-token" id="currentToken">?</div>
+            <div class="meta-copy">
+              <strong id="currentPosition">起点</strong>
+              <span id="currentStatus">创建或加入房间，开始环球旅程</span>
+            </div>
+          </div>
+          <div class="current-actions">
+            <button class="text-button" id="assetsBtn" type="button" disabled>
+              <i data-lucide="landmark"></i>
+              管理资产
+            </button>
+            <button class="text-button" id="tradeBtn" type="button" disabled>
+              <i data-lucide="arrow-left-right"></i>
+              发起交易
+            </button>
+            <button class="text-button jail-bail" id="bailBtn" type="button" hidden>
+              <i data-lucide="key-round"></i>
+              支付保释金
+            </button>
+          </div>
+        </section>
+
+        <section class="panel players-panel">
+          <div class="panel-heading">
+            <div>
+              <span class="section-kicker">PLAYERS</span>
+              <h3>玩家资产</h3>
+            </div>
+            <span class="count-badge" id="playerCount">0 / 8</span>
+          </div>
+          <div class="players-list" id="playersList">
+            <div class="empty-state">
+              <i data-lucide="users"></i>
+              <p>还没有玩家入场</p>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel log-panel">
+          <div class="panel-heading">
+            <div>
+              <span class="section-kicker">LIVE FEED</span>
+              <h3>本局动态</h3>
+            </div>
+            <i class="heading-icon" data-lucide="radio"></i>
+          </div>
+          <div class="game-log" id="gameLog">
+            <div class="empty-log">开局后，买地、收租和特殊事件都会记录在这里。</div>
+          </div>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <div class="modal-backdrop show" id="setupModal" role="dialog" aria-modal="true" aria-labelledby="setupTitle">
+    <div class="modal setup-modal">
+      <div class="setup-art">
+        <div class="setup-art-top">
+          <span>GLOBAL PROPERTY TRADING GAME</span>
+          <i data-lucide="globe-2"></i>
+        </div>
+        <div class="setup-visual">
+          <div class="globe-ring ring-one"></div>
+          <div class="globe-ring ring-two"></div>
+          <div class="globe-ring ring-three"></div>
+          <div class="globe-core"><i data-lucide="earth"></i></div>
+          <span class="orbit-tag tag-one">北京</span>
+          <span class="orbit-tag tag-two">巴黎</span>
+          <span class="orbit-tag tag-three">里约</span>
+          <span class="orbit-tag tag-four">悉尼</span>
+        </div>
+        <div class="setup-art-copy">
+          <h2 id="setupTitle">把朋友<br>拉进世界</h2>
+          <p>创建一间房，把链接转发给朋友。每个人只控制自己的角色，掷骰、买地、交易和收租会实时同步。</p>
+        </div>
+        <div class="setup-features">
+          <span><i data-lucide="users"></i>最多 8 人</span>
+          <span><i data-lucide="map"></i>11 个国家</span>
+          <span><i data-lucide="radio"></i>实时同步</span>
+        </div>
+      </div>
+
+      <div class="setup-form">
+        <div class="form-head">
+          <div>
+            <span class="section-kicker">ONLINE ROOM</span>
+            <h2>在线房间</h2>
+          </div>
+          <div class="form-head-actions">
+            <span class="network-mode-badge" id="networkModeBadge" data-mode="idle">
+              <i data-lucide="radio-tower"></i>
+              <span id="networkModeLabel">连接中</span>
+            </span>
+            <button class="icon-button quiet" id="closeSetupBtn" type="button" aria-label="关闭设置" title="关闭设置" hidden>
+              <i data-lucide="x"></i>
+            </button>
+          </div>
+        </div>
+
+        <div class="online-status-bar" id="onlineStatusBar">
+          <span class="status-dot"></span>
+          <span id="onlineStatusText">正在连接游戏服务器…</span>
+        </div>
+
+        <div class="online-entry-view" id="onlineEntryView">
+          <div class="entry-network-note">
+            <span class="entry-network-icon"><i data-lucide="globe-2"></i></span>
+            <span>
+              <strong>跨网络房间已就绪</strong>
+              <small>优先实时连接，网络受限时自动切换兼容通道</small>
+            </span>
+          </div>
+          <label class="field-label" for="onlineNameInput">你的名字</label>
+          <div class="input-with-icon">
+            <i data-lucide="user-round"></i>
+            <input id="onlineNameInput" type="text" maxlength="12" autocomplete="nickname" placeholder="输入 2—12 个字符">
+          </div>
+
+          <button class="start-button create-room-button" id="createRoomBtn" type="button">
+            <span>创建新房间</span>
+            <i data-lucide="plus"></i>
+          </button>
+
+          <div class="room-divider"><span>或加入朋友的房间</span></div>
+          <div class="join-room-row">
+            <input id="roomCodeInput" type="text" maxlength="6" autocomplete="off" placeholder="6 位房间号">
+            <button class="join-room-button" id="joinRoomBtn" type="button">
+              <span>加入</span>
+              <i data-lucide="arrow-right"></i>
+            </button>
+          </div>
+          <p class="form-error" id="onlineFormError" hidden></p>
+        </div>
+
+        <div class="online-lobby-view" id="onlineLobbyView" hidden>
+          <div class="room-ticket">
+            <div class="room-ticket-code">
+              <span>ROOM CODE</span>
+              <strong id="lobbyRoomCode">------</strong>
+            </div>
+            <span class="room-ticket-state"><i data-lucide="shield-check"></i>可跨网络</span>
+          </div>
+          <button class="invite-share-card" id="copyRoomBtn" type="button" aria-label="复制邀请链接" title="复制邀请链接">
+            <span class="invite-share-icon"><i data-lucide="link-2"></i></span>
+            <span class="invite-share-copy">
+              <small>邀请链接</small>
+              <strong id="inviteLinkText">正在生成…</strong>
+            </span>
+            <span class="invite-copy-label"><i data-lucide="copy"></i>复制</span>
+          </button>
+          <div class="lobby-summary">
+            <span><i data-lucide="users-round"></i><strong id="lobbyPlayerCount">1 / 8</strong><small>已入场</small></span>
+            <span><i data-lucide="wifi"></i><strong id="lobbyConnectedCount">1</strong><small>在线</small></span>
+            <span><i data-lucide="crown"></i><strong id="lobbyHostName">房主</strong><small>房主</small></span>
+          </div>
+          <div class="lobby-player-head">
+            <span>玩家席位</span>
+            <strong>最多 8 人</strong>
+          </div>
+          <div class="lobby-player-grid" id="lobbyPlayerGrid"></div>
+          <button class="start-button" id="startGameBtn" type="button">
+            <span id="startGameLabel">等待更多玩家</span>
+            <i data-lucide="play"></i>
+          </button>
+          <button class="secondary-button lobby-leave-button" id="leaveRoomBtn" type="button">
+            <i data-lucide="log-out"></i>
+            <span>离开房间</span>
+          </button>
+        </div>
+
+        <p class="setup-footnote">无需注册 · 房间链接可直接跨网络分享 · 游戏进度自动保存</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="genericModal" role="dialog" aria-modal="true" aria-labelledby="genericTitle">
+    <div class="modal generic-modal" id="genericModalCard">
+      <button class="modal-close" id="genericCloseBtn" type="button" aria-label="关闭">
+        <i data-lucide="x"></i>
+      </button>
+      <div id="genericModalContent"></div>
+    </div>
+  </div>
+
+  <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+
+  <script src="lucide.min.js"></script>
+  <script src="board-data.js"></script>
+  <script src="mqtt.min.js"></script>
+  <script src="online.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
