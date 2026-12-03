@@ -5524,3 +5524,76 @@ body {
     font-size: 5px;
   }
 }
+
+/* Centered turn controls after the header brand removal */
+.topbar {
+  justify-content: flex-end;
+}
+
+.turn-console {
+  width: min(100%, 440px);
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    "turn"
+    "dice"
+    "actions"
+    "hint";
+  justify-items: center;
+  gap: 7px;
+  text-align: center;
+}
+
+.turn-console .console-turn {
+  grid-area: turn;
+  width: 100%;
+  text-align: center;
+}
+
+.turn-console .dice-pair {
+  grid-area: dice;
+  justify-content: center;
+}
+
+.turn-console .console-actions {
+  grid-area: actions;
+  justify-content: center;
+}
+
+.turn-console .console-hint {
+  grid-area: hint;
+  width: 100%;
+}
+
+@media (max-width: 720px) {
+  .topbar {
+    justify-content: flex-end;
+  }
+
+  .turn-console {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "turn"
+      "dice"
+      "actions"
+      "hint";
+    justify-items: center;
+  }
+
+  .turn-console .dice-pair {
+    display: flex;
+    grid-column: auto;
+    grid-row: auto;
+  }
+
+  .turn-console .console-actions {
+    display: flex;
+    grid-column: auto;
+    grid-template-columns: none;
+    justify-content: center;
+  }
+
+  .turn-console .console-actions .primary-button,
+  .turn-console .console-actions .end-turn-button {
+    width: auto;
+  }
+}

@@ -9,7 +9,15 @@ window.BOARD_DATA = [
     rents: [2, 10, 30, 90, 160, 250],
     houseCost: 50,
   },
-  { id: 2, type: "fund", name: "世界基金", icon: "landmark", color: "#4e7490" },
+  {
+    id: 2,
+    type: "property",
+    country: "CN",
+    name: "广州",
+    price: 70,
+    rents: [3, 15, 45, 110, 200, 300],
+    houseCost: 50,
+  },
   {
     id: 3,
     type: "property",
