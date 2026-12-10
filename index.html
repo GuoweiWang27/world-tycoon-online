@@ -75,9 +75,13 @@
                   <span class="console-label">当前回合</span>
                   <strong id="centerPlayerName">等待开局</strong>
                 </div>
-                <div class="dice-pair" id="dicePair" aria-live="polite">
-                  <div class="die" data-value="1" id="die1"></div>
-                  <div class="die" data-value="1" id="die2"></div>
+                <div class="dice-stage" id="diceStage">
+                  <span class="dice-stage-label">DICE</span>
+                  <div class="dice-pair" id="dicePair" aria-live="polite">
+                    <div class="die" data-value="1" id="die1"></div>
+                    <div class="die" data-value="1" id="die2"></div>
+                  </div>
+                  <div class="dice-total"><span>合计</span><strong id="diceTotal">2</strong></div>
                 </div>
                 <div class="console-actions">
                   <button class="primary-button" id="rollBtn" type="button" disabled>
@@ -113,6 +117,10 @@
               <strong id="currentPosition">起点</strong>
               <span id="currentStatus">创建或加入房间，开始环球旅程</span>
             </div>
+          </div>
+          <div class="game-rule-strip" aria-label="本局规则">
+            <span><i data-lucide="wallet-cards"></i><strong id="activeStartCash">$1,500</strong> 启动</span>
+            <span><i data-lucide="shield"></i><strong id="activeJailRent">监狱收租</strong></span>
           </div>
           <div class="current-actions">
             <button class="text-button" id="assetsBtn" type="button" disabled>
@@ -263,6 +271,35 @@
             <span><i data-lucide="wifi"></i><strong id="lobbyConnectedCount">1</strong><small>在线</small></span>
             <span><i data-lucide="crown"></i><strong id="lobbyHostName">房主</strong><small>房主</small></span>
           </div>
+          <section class="room-rule-card" aria-labelledby="roomRuleTitle">
+            <div class="room-rule-head">
+              <span>
+                <strong id="roomRuleTitle">房间规则</strong>
+                <small id="roomRuleHint">房主可在开局前修改</small>
+              </span>
+              <i data-lucide="sliders-horizontal"></i>
+            </div>
+            <div class="cash-setting">
+              <div class="rule-copy">
+                <strong>启动资金</strong>
+                <small>所有玩家开局时的现金</small>
+              </div>
+              <div class="cash-options" id="startCashOptions" role="group" aria-label="选择启动资金">
+                <button type="button" data-start-cash="1000">$1,000</button>
+                <button type="button" data-start-cash="1500" class="active">$1,500</button>
+                <button type="button" data-start-cash="2000">$2,000</button>
+                <button type="button" data-start-cash="3000">$3,000</button>
+              </div>
+            </div>
+            <label class="rule-toggle" for="jailRentToggle">
+              <span class="rule-copy">
+                <strong>坐牢期间仍可收租</strong>
+                <small>关闭后，业主在监狱时停收租金</small>
+              </span>
+              <input id="jailRentToggle" type="checkbox" checked>
+              <span class="toggle-track" aria-hidden="true"><span></span></span>
+            </label>
+          </section>
           <div class="lobby-player-head">
             <span>玩家席位</span>
             <strong>最多 8 人</strong>

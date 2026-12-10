@@ -461,6 +461,7 @@
         hostId: this.room.hostId,
         hostClientId: this.hostClientId,
         maxPlayers: 8,
+        settings: this.normalizeSettings(this.room.settings),
         players: this.room.players.map((player) => ({
           id: player.id,
           name: player.name,
@@ -470,6 +471,14 @@
         })),
         createdAt: this.room.createdAt,
         lastActivity: this.room.lastActivity,
+      };
+    }
+
+    normalizeSettings(settings = {}) {
+      const startCash = Number(settings.startCash);
+      return {
+        startCash: [1000, 1500, 2000, 3000].includes(startCash) ? startCash : 1500,
+        jailCollectRent: settings.jailCollectRent !== false,
       };
     }
 
@@ -495,6 +504,15 @@
       }
       if (message.type === "join_room") {
         this.task(() => this.joinRoom(message.code, message.name, message.token));
+        return;
+      }
+      if (message.type === "update_settings") {
+        if (!this.isHost || !this.room || this.room.started) return;
+        this.room.settings = this.normalizeSettings(message.settings);
+        this.persistHostState();
+        const event = { kind: "event", type: "room_state", room: this.publicRoom() };
+        this.emit("room_state", { room: event.room });
+        this.publish(event);
         return;
       }
       if (message.type === "start_game") {
@@ -553,6 +571,7 @@
         started: false,
         createdAt: Date.now(),
         lastActivity: Date.now(),
+        settings: this.normalizeSettings(),
         players: [{ id: 0, name, token: this.token, clientId: this.clientId, lastSeen: Date.now() }],
       };
       this.currentGame = null;
@@ -587,6 +606,7 @@
           this.token = tokenValue;
           this.playerId = 0;
           this.room = savedHost.room;
+          this.room.settings = this.normalizeSettings(this.room.settings);
           this.currentGame = savedHost.game || null;
           const hostPlayer = this.room.players.find((player) => player.id === 0);
           if (hostPlayer) {

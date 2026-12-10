@@ -5,6 +5,11 @@
   const START_CASH = 1500;
   const GO_SALARY = 200;
   const JAIL_BAIL = 50;
+  const START_CASH_OPTIONS = [1000, 1500, 2000, 3000];
+  const DEFAULT_GAME_SETTINGS = {
+    startCash: START_CASH,
+    jailCollectRent: true,
+  };
 
   const COLORS = [
     "#dc4f3f",
@@ -400,6 +405,8 @@
       "currentToken",
       "currentPosition",
       "currentStatus",
+      "activeStartCash",
+      "activeJailRent",
       "centerPlayerName",
       "playersList",
       "playerCount",
@@ -411,6 +418,9 @@
       "bailBtn",
       "die1",
       "die2",
+      "diceStage",
+      "dicePair",
+      "diceTotal",
       "turnConsole",
       "consoleHint",
       "effectsLayer",
@@ -438,6 +448,9 @@
       "lobbyConnectedCount",
       "lobbyHostName",
       "lobbyPlayerGrid",
+      "startCashOptions",
+      "jailRentToggle",
+      "roomRuleHint",
       "leaveRoomBtn",
       "genericModal",
       "genericModalCard",
@@ -480,6 +493,18 @@
     return `rgba(${red}, ${green}, ${blue}, ${alpha})`;
   }
 
+  function normalizeGameSettings(settings = {}) {
+    const startCash = Number(settings.startCash);
+    return {
+      startCash: START_CASH_OPTIONS.includes(startCash) ? startCash : DEFAULT_GAME_SETTINGS.startCash,
+      jailCollectRent: settings.jailCollectRent !== false,
+    };
+  }
+
+  function gameSettings() {
+    return normalizeGameSettings(game?.settings || DEFAULT_GAME_SETTINGS);
+  }
+
   function delay(ms) {
     return new Promise((resolve) => window.setTimeout(resolve, ms));
   }
@@ -500,6 +525,10 @@
 
   function tileById(id) {
     return BOARD[id];
+  }
+
+  function jailTileId() {
+    return BOARD.find((tile) => tile.type === "jail")?.id ?? 11;
   }
 
   function ownableTile(tile) {
@@ -580,6 +609,10 @@
       die.classList.toggle("rolling", rolling);
       die.innerHTML = Array.from({ length: 9 }, () => '<span class="die-dot"></span>').join("");
     });
+    const total = values.reduce((sum, value) => sum + Number(value || 0), 0);
+    if (dom.diceTotal) dom.diceTotal.textContent = String(total);
+    if (dom.diceStage) dom.diceStage.classList.toggle("rolling", rolling);
+    if (dom.dicePair) dom.dicePair.setAttribute("aria-label", `骰子点数 ${values[0]} 和 ${values[1]}，合计 ${total}`);
   }
 
   function tileCoordinates(index) {
@@ -700,6 +733,7 @@
         dom.tokensLayer.appendChild(token);
       }
       token.textContent = playerInitials(player.name);
+      token.dataset.tileId = String(player.pos);
       token.classList.toggle("current", game.currentPlayerIndex === player.id);
       token.classList.toggle("bankrupt", player.bankrupt);
       const previousPosition = online.lastPositions.get(player.id);
@@ -742,6 +776,8 @@
       dom.currentToken.style.removeProperty("--token-color");
       dom.currentPosition.textContent = "起点";
       dom.currentStatus.textContent = "创建或加入房间，开始环球旅程";
+      dom.activeStartCash.textContent = money(DEFAULT_GAME_SETTINGS.startCash);
+      dom.activeJailRent.textContent = "监狱收租";
       dom.centerPlayerName.textContent = "等待开局";
       dom.roundLabel.textContent = "等待开局";
       dom.board.classList.remove("your-turn");
@@ -752,11 +788,14 @@
     const tile = tileById(player.pos);
     const status = getPlayerStatus(player);
     const mine = isMyTurn();
+    const settings = gameSettings();
     dom.currentPlayerName.textContent = player.name;
     dom.currentCash.textContent = money(player.cash);
     dom.currentToken.textContent = playerInitials(player.name);
     dom.currentToken.style.setProperty("--token-color", player.color);
     dom.currentPosition.textContent = tileLabel(tile);
+    dom.activeStartCash.textContent = money(settings.startCash);
+    dom.activeJailRent.textContent = settings.jailCollectRent ? "监狱收租" : "监狱停租";
     dom.currentStatus.textContent = mine
       ? status
       : online.active
@@ -799,7 +838,7 @@
           ? "已破产"
           : `${assets.length} 处资产${player.inJail ? " · 在监狱" : ""}`;
         return `
-          <div class="player-row${active ? " active" : ""}${player.bankrupt ? " bankrupt" : ""}">
+          <div class="player-row${active ? " active" : ""}${player.bankrupt ? " bankrupt" : ""}" style="--player-color:${player.color}">
             <div class="player-avatar" style="--player-color:${player.color}">
               ${escapeHtml(playerInitials(player.name))}
               ${player.inJail ? '<span class="jail-dot">锁</span>' : ""}
@@ -1059,6 +1098,10 @@
       const parsed = JSON.parse(raw);
       if (!parsed || !Array.isArray(parsed.players) || !parsed.players.length) return null;
       if (!parsed.properties || !Array.isArray(parsed.logs)) return null;
+      parsed.settings = normalizeGameSettings(parsed.settings);
+      parsed.players.forEach((player) => {
+        if (player.inJail) player.pos = jailTileId();
+      });
       return parsed;
     } catch (error) {
       console.warn("Unable to load saved game", error);
@@ -1066,12 +1109,13 @@
     }
   }
 
-  function createGame(names, playerIds = null) {
+  function createGame(names, playerIds = null, settingsValue = DEFAULT_GAME_SETTINGS) {
+    const settings = normalizeGameSettings(settingsValue);
     const players = names.slice(0, 8).map((name, index) => ({
       id: Array.isArray(playerIds) && Number.isInteger(playerIds[index]) ? playerIds[index] : index,
       name: String(name || DEFAULT_NAMES[index]).trim() || DEFAULT_NAMES[index],
       color: COLORS[(Array.isArray(playerIds) ? playerIds[index] : index) % COLORS.length],
-      cash: START_CASH,
+      cash: settings.startCash,
       pos: 0,
       inJail: false,
       jailTurns: 0,
@@ -1090,6 +1134,7 @@
       doubles: 0,
       lastRoll: null,
       properties,
+      settings,
       logs: [],
       winnerId: null,
       createdAt: Date.now(),
@@ -1097,7 +1142,11 @@
     pendingDebt = null;
     busy = false;
     addLog(`游戏开始：${players.map((player) => player.name).join("、")} 进入环球赛场。`);
-    addLog("每位玩家初始资金 $1,500，点击掷骰子开始。");
+    addLog(
+      `每位玩家初始资金 ${money(settings.startCash)}；${
+        settings.jailCollectRent ? "坐牢期间仍可收租" : "坐牢期间暂停收租"
+      }。`,
+    );
     saveGame();
     renderAll();
   }
@@ -1293,7 +1342,7 @@
   }
 
   function sendToJail(player) {
-    player.pos = 10;
+    player.pos = jailTileId();
     player.inJail = true;
     player.jailTurns = 0;
     game.doubles = 0;
@@ -1336,6 +1385,11 @@
       if (prop.mortgaged) {
         addLog(`${tileLabel(tile)} 已抵押，本次无需支付租金。`);
         showToast(`${tileLabel(tile)} 已抵押，无需支付租金。`, "badge-dollar-sign");
+        return { deferred: false };
+      }
+      if (owner.inJail && !gameSettings().jailCollectRent) {
+        addLog(`${owner.name} 正在监狱，${tileLabel(tile)} 本回合暂停收租。`);
+        showToast(`${owner.name} 在监狱中，本次无需支付租金。`, "shield");
         return { deferred: false };
       }
 
@@ -1451,7 +1505,7 @@
         <div class="modal-title-row">
           <span class="modal-kicker">UNOWNED PROPERTY</span>
           <h2 class="modal-title">${escapeHtml(tile.name)}待售</h2>
-          <p class="modal-subtitle">${escapeHtml(player.name)}，你可以现在买下这处产业。买下同国两处地产后，租金翻倍，并可开始建房。</p>
+          <p class="modal-subtitle">${escapeHtml(player.name)}，你可以现在买下这处产业。持有该国全部地产后，空地租金翻倍，并可开始建房。</p>
         </div>
         ${propertyPreviewHtml(tile)}
         <div class="ownership-note">
@@ -1516,7 +1570,7 @@
     if (tile.type === "property") {
       rows = [
         ["空地租金", tile.rents[0]],
-        ["同国两处", tile.rents[0] * 2],
+        ["国家成套", tile.rents[0] * 2],
         ["1 栋房屋", tile.rents[1]],
         ["2 栋房屋", tile.rents[2]],
         ["3 栋房屋", tile.rents[3]],
@@ -2321,7 +2375,11 @@
           <div class="help-item">${icon("landmark")}<strong>买地与收租</strong><p>停在无主产业上可选择购买。别人再次停到时支付租金；同一国家的全部地产持有后，空地租金翻倍。</p></div>
           <div class="help-item">${icon("building-2")}<strong>建房与旅馆</strong><p>整国持有且没有抵押时，可按平衡顺序建房。第 5 级建筑为旅馆，租金大幅提高。</p></div>
           <div class="help-item">${icon("handshake")}<strong>玩家交易</strong><p>现金和地产可以自由交换。带建筑的产业不能直接交易，需要先卖掉房屋。</p></div>
-          <div class="help-item">${icon("shield")}<strong>监狱</strong><p>入狱后最多尝试三回合掷出对子，也可以立即支付 $50 保释。在监狱中仍可收取名下产业租金。</p></div>
+          <div class="help-item">${icon("shield")}<strong>监狱</strong><p>入狱后最多尝试三回合掷出对子，也可以立即支付 $50 保释。${
+            gameSettings().jailCollectRent
+              ? "本局开启监狱收租，业主在监狱中仍可收取名下产业租金。"
+              : "本局关闭监狱收租，业主在监狱期间暂停收取租金。"
+          }</p></div>
           <div class="help-item">${icon("lock-keyhole")}<strong>抵押与破产</strong><p>缺现金时可按地价一半抵押，赎回需支付 55%。无法结清欠款时，可以宣布破产并转移资产。</p></div>
         </div>
         <div class="modal-actions">
@@ -2460,8 +2518,19 @@
     dom.lobbyPlayerCount.textContent = `${room.players.length} / ${room.maxPlayers || 8}`;
     const connectedCount = room.players.filter((player) => player.connected).length;
     const host = room.players.find((player) => player.id === room.hostId);
+    const roomSettings = normalizeGameSettings(room.settings);
     dom.lobbyConnectedCount.textContent = String(connectedCount);
     dom.lobbyHostName.textContent = host?.name || "待定";
+    const canEditRules = room.hostId === online.playerId && !room.started;
+    dom.startCashOptions.querySelectorAll("[data-start-cash]").forEach((button) => {
+      const active = Number(button.dataset.startCash) === roomSettings.startCash;
+      button.classList.toggle("active", active);
+      button.setAttribute("aria-pressed", String(active));
+      button.disabled = !canEditRules;
+    });
+    dom.jailRentToggle.checked = roomSettings.jailCollectRent;
+    dom.jailRentToggle.disabled = !canEditRules;
+    dom.roomRuleHint.textContent = canEditRules ? "房主可在开局前修改" : "由房主设置";
 
     const inviteUrl = new URL(window.location.href);
     inviteUrl.searchParams.set("room", room.code);
@@ -2611,6 +2680,17 @@
     window.OnlineClient.send({ type: "start_game" });
   }
 
+  function updateRoomSettings(patch) {
+    if (!online.active || online.room?.hostId !== online.playerId || online.room?.started) return;
+    const settings = {
+      ...normalizeGameSettings(online.room.settings),
+      ...patch,
+    };
+    online.room.settings = settings;
+    renderLobby();
+    window.OnlineClient.send({ type: "update_settings", settings });
+  }
+
   function showGameScreen() {
     hideModal(dom.setupModal);
     hideGeneric();
@@ -2627,7 +2707,9 @@
         ...player,
         bankrupt: Boolean(player.bankrupt),
         inJail: Boolean(player.inJail),
+        pos: player.inJail ? jailTileId() : player.pos,
       })),
+      settings: normalizeGameSettings(snapshot.settings),
       logs: Array.isArray(snapshot.logs) ? snapshot.logs : [],
     };
     normalized.currentPlayerIndex = Math.max(
@@ -2685,7 +2767,11 @@
         .sort((a, b) => a.id - b.id);
       online.lastPositions.clear();
       online.lastEffectId = null;
-      createGame(players.map((player) => player.name), players.map((player) => player.id));
+      createGame(
+        players.map((player) => player.name),
+        players.map((player) => player.id),
+        online.room.settings,
+      );
       showGameScreen();
     }
   }
@@ -2789,6 +2875,14 @@
       dom.roomCodeInput.value = dom.roomCodeInput.value.toUpperCase().replace(/[^A-Z2-9]/g, "").slice(0, 6);
     });
     dom.startGameBtn.addEventListener("click", startOnlineGame);
+    dom.startCashOptions.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-start-cash]");
+      if (!button || button.disabled) return;
+      updateRoomSettings({ startCash: Number(button.dataset.startCash) });
+    });
+    dom.jailRentToggle.addEventListener("change", () => {
+      updateRoomSettings({ jailCollectRent: dom.jailRentToggle.checked });
+    });
     dom.copyRoomBtn.addEventListener("click", copyInviteLink);
     dom.leaveRoomBtn.addEventListener("click", leaveOnlineRoom);
     dom.closeSetupBtn.addEventListener("click", () => {
