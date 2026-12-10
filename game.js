@@ -2071,30 +2071,43 @@
     return prop.houses === maxHouses;
   }
 
-  function openTradeModal() {
+  function openTradeModal(draft = null) {
     if (!game || busy || pendingDebt || game.phase === "gameover") return;
     const player = currentPlayer();
-    const recipients = alivePlayers().filter((item) => item.id !== player.id);
+    const recipients = alivePlayers().filter((item) => {
+      if (item.id === player.id) return false;
+      if (!online.active) return true;
+      return online.room?.players.find((roomPlayer) => roomPlayer.id === item.id)?.connected !== false;
+    });
     if (!recipients.length) return;
     showGeneric(`
-      <div class="modal-title-row">
-        <span class="modal-kicker">MAKE A DEAL</span>
+      <div class="modal-title-row trade-modal-title">
+        <span class="modal-kicker">TRADE DESK</span>
         <h2 class="modal-title">发起玩家交易</h2>
-        <p class="modal-subtitle">双方用现金和地产自由议价；带房屋的产业需要先卖光建筑才能交易。</p>
+        <p class="modal-subtitle">先组合双方筹码，确认提案后再发送。带建筑的产业需要先卖光建筑才能交易。</p>
       </div>
-      <div class="form-row" style="margin-top:18px">
-        <label for="tradeRecipient">选择交易对象</label>
-        <select class="select-input" id="tradeRecipient">
-          ${recipients.map((item) => `<option value="${item.id}">${escapeHtml(item.name)} · ${money(item.cash)}</option>`).join("")}
+      <div class="trade-target-card">
+        <span class="trade-target-icon">${icon("handshake")}</span>
+        <label for="tradeRecipient">
+          <strong>交易对象</strong>
+          <small>只能和仍在局中的玩家交易</small>
+        </label>
+        <select class="select-input" id="tradeRecipient" aria-label="选择交易对象">
+          ${recipients
+            .map(
+              (item) =>
+                `<option value="${item.id}" ${draft?.toId === item.id ? "selected" : ""}>${escapeHtml(item.name)} · ${money(item.cash)}</option>`,
+            )
+            .join("")}
         </select>
       </div>
       <div id="tradeComposer"></div>
-    `);
+    `, { cardClass: "trade-modal-card" });
     bind("tradeRecipient", "change", renderTradeComposer);
-    renderTradeComposer();
+    renderTradeComposer(draft);
   }
 
-  function renderTradeComposer() {
+  function renderTradeComposer(draft = null) {
     if (!game) return;
     const player = currentPlayer();
     const recipientId = Number(document.getElementById("tradeRecipient")?.value);
@@ -2109,40 +2122,119 @@
             .map((tile) => {
               const prop = getProperty(tile.id);
               const disabled = prop.houses > 0;
+              const meta = [
+                tile.country ? COUNTRIES[tile.country].name : tile.type === "transport" ? "环球交通" : "公共事业",
+                prop.mortgaged ? "已抵押" : "",
+                disabled ? "有建筑，需先售出" : "",
+              ]
+                .filter(Boolean)
+                .join(" · ");
+              const checked = draft?.[side === "give" ? "giveProps" : "getProps"]?.includes(tile.id);
               return `
-                <label class="trade-property${disabled ? " disabled" : ""}">
-                  <input type="checkbox" data-trade-side="${side}" value="${tile.id}" ${disabled ? "disabled" : ""}>
-                  <span>${escapeHtml(tile.name)}${prop.mortgaged ? "（抵押）" : ""}${disabled ? "（有建筑）" : ""}</span>
+                <label class="trade-property${disabled ? " disabled" : ""}" style="--property-color:${tileColor(tile)}">
+                  <input type="checkbox" data-trade-side="${side}" value="${tile.id}" ${disabled ? "disabled" : ""} ${checked && !disabled ? "checked" : ""}>
+                  <span class="trade-property-swatch"></span>
+                  <span class="trade-property-copy">
+                    <strong>${escapeHtml(tile.name)}</strong>
+                    <small>${escapeHtml(meta)}</small>
+                  </span>
+                  <span class="trade-property-value">${money(tile.price)}</span>
                 </label>`;
             })
             .join("")
-        : '<p class="modal-subtitle">暂无可交易地产。</p>';
+        : '<p class="trade-empty">暂无可交易地产</p>';
 
     document.getElementById("tradeComposer").innerHTML = `
+      <div class="trade-composer-note">
+        ${icon("shield-check")}
+        <span><strong>提案不会立即生效</strong><small>发送后仍需对方确认，双方资产才会同时变更。</small></span>
+      </div>
       <div class="trade-columns">
-        <div class="trade-box">
-          <h5>${escapeHtml(player.name)} 付出地产</h5>
+        <div class="trade-box" style="--trade-color:${player.color}">
+          <div class="trade-box-head">
+            <span class="trade-avatar" style="--trade-color:${player.color}">${escapeHtml(playerInitials(player.name))}</span>
+            <span><h5>${escapeHtml(player.name)}</h5><small>你付出</small></span>
+            <strong class="trade-cash-badge">${money(player.cash)}</strong>
+          </div>
+          <div class="trade-property-list">
           ${propertyChecklist(playerAssets, "give")}
-          <div class="form-row" style="margin:10px 0 0">
-            <label for="giveCash">附带现金（最多 ${money(player.cash)}）</label>
-            <input class="cash-input" id="giveCash" type="number" min="0" max="${player.cash}" value="0">
+          </div>
+          <label class="trade-cash-label" for="giveCash"><span>附带现金</span><small>最多 ${money(player.cash)}</small></label>
+          <div class="trade-cash-input"><span>$</span><input class="cash-input" id="giveCash" type="number" inputmode="numeric" min="0" max="${player.cash}" value="${draft?.giveCash || 0}"></div>
+          <div class="cash-quick-row" data-cash-side="give">
+            <button type="button" data-cash-value="100">+100</button>
+            <button type="button" data-cash-value="500">+500</button>
+            <button type="button" data-cash-value="${player.cash}">全部</button>
           </div>
         </div>
-        <div class="trade-box">
-          <h5>${escapeHtml(recipient.name)} 付出地产</h5>
+        <div class="trade-box" style="--trade-color:${recipient.color}">
+          <div class="trade-box-head">
+            <span class="trade-avatar" style="--trade-color:${recipient.color}">${escapeHtml(playerInitials(recipient.name))}</span>
+            <span><h5>${escapeHtml(recipient.name)}</h5><small>对方付出</small></span>
+            <strong class="trade-cash-badge">${money(recipient.cash)}</strong>
+          </div>
+          <div class="trade-property-list">
           ${propertyChecklist(recipientAssets, "get")}
-          <div class="form-row" style="margin:10px 0 0">
-            <label for="getCash">索要现金（最多 ${money(recipient.cash)}）</label>
-            <input class="cash-input" id="getCash" type="number" min="0" max="${recipient.cash}" value="0">
+          </div>
+          <label class="trade-cash-label" for="getCash"><span>索要现金</span><small>最多 ${money(recipient.cash)}</small></label>
+          <div class="trade-cash-input"><span>$</span><input class="cash-input" id="getCash" type="number" inputmode="numeric" min="0" max="${recipient.cash}" value="${draft?.getCash || 0}"></div>
+          <div class="cash-quick-row" data-cash-side="get">
+            <button type="button" data-cash-value="100">+100</button>
+            <button type="button" data-cash-value="500">+500</button>
+            <button type="button" data-cash-value="${recipient.cash}">全部</button>
           </div>
         </div>
       </div>
+      <div class="trade-live-summary" id="tradeLiveSummary" aria-live="polite"></div>
       <div class="modal-actions">
-        <button class="modal-button dark" id="reviewTradeBtn" type="button">生成交易提案</button>
+        <button class="modal-button dark" id="reviewTradeBtn" type="button">预览交易提案</button>
         <button class="modal-button ghost" id="cancelTradeBtn" type="button">取消</button>
       </div>`;
+    const composer = document.getElementById("tradeComposer");
+    composer.addEventListener("change", updateTradeLiveSummary);
+    composer.addEventListener("input", updateTradeLiveSummary);
+    composer.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-cash-value]");
+      if (!button) return;
+      const side = button.closest("[data-cash-side]")?.dataset.cashSide;
+      const input = document.getElementById(side === "give" ? "giveCash" : "getCash");
+      if (!input) return;
+      const maximum = Number(input.max) || 0;
+      const current = Math.max(0, Number(input.value) || 0);
+      const isAdd = button.textContent.trim().startsWith("+");
+      const next = isAdd ? current + (Number(button.dataset.cashValue) || 0) : maximum;
+      input.value = String(Math.min(maximum, next));
+      updateTradeLiveSummary();
+    });
     bind("reviewTradeBtn", "click", () => reviewTrade(recipient));
     bind("cancelTradeBtn", "click", () => hideGeneric());
+    updateTradeLiveSummary();
+  }
+
+  function updateTradeLiveSummary() {
+    const target = document.getElementById("tradeLiveSummary");
+    if (!target || !game) return;
+    const player = currentPlayer();
+    const recipientId = Number(document.getElementById("tradeRecipient")?.value);
+    const recipient = playerById(recipientId);
+    if (!recipient) return;
+    const selected = (side) =>
+      [...document.querySelectorAll(`[data-trade-side="${side}"]:checked`)].map((input) => tileById(Number(input.value)));
+    const describe = (tiles, cash) => {
+      const parts = [];
+      if (cash) parts.push(money(cash));
+      if (tiles.length) parts.push(`${tiles.length} 处地产`);
+      return parts.length ? parts.join(" + ") : "暂不付出";
+    };
+    const giveTiles = selected("give");
+    const getTiles = selected("get");
+    const giveCash = Math.max(0, Number(document.getElementById("giveCash")?.value) || 0);
+    const getCash = Math.max(0, Number(document.getElementById("getCash")?.value) || 0);
+    target.innerHTML = `
+      <div style="--summary-color:${player.color}"><span>你付出</span><strong>${escapeHtml(describe(giveTiles, giveCash))}</strong></div>
+      <i data-lucide="arrow-left-right"></i>
+      <div style="--summary-color:${recipient.color}"><span>你获得</span><strong>${escapeHtml(describe(getTiles, getCash))}</strong></div>`;
+    refreshIcons();
   }
 
   function reviewTrade(recipient) {
@@ -2161,29 +2253,67 @@
 
     if (!giveProps.length && !getProps.length && !giveCash && !getCash) {
       showToast("交易至少要包含一项现金或地产。", "circle-alert");
+      dom.genericModalCard.classList.add("shake");
+      window.setTimeout(() => dom.genericModalCard.classList.remove("shake"), 360);
       return;
     }
 
     const offer = { fromId: player.id, toId: recipient.id, giveProps, getProps, giveCash, getCash };
-    if (online.active) {
-      const tradeId = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-      online.outgoingTrades.set(tradeId, offer);
-      window.OnlineClient.send({
-        type: "trade_offer",
-        tradeId,
-        toId: recipient.id,
-        offer,
-      });
-      hideGeneric();
-      showToast(`交易提案已发送给 ${recipient.name}，等待对方确认。`, "send");
-      return;
-    }
+    showTradeReview(offer, recipient);
+  }
+
+  function showTradeReview(offer, recipient) {
+    showGeneric(
+      `
+        <div class="modal-title-row trade-review-title">
+          <span class="modal-kicker">PROPOSAL PREVIEW</span>
+          <h2 class="modal-title">确认交易提案</h2>
+          <p class="modal-subtitle">这是发送前的最后一步。${online.active ? "对方接受后，资产才会同步变更。" : `确认后请把设备交给 ${escapeHtml(recipient.name)} 决定。`}</p>
+        </div>
+        ${tradeOfferHtml(offer)}
+        <div class="trade-review-note">
+          ${icon("info")}
+          <span>交易中的地产不能处于带建筑状态；双方现金不足时，交易会被拒绝。</span>
+        </div>
+        <div class="modal-actions">
+          <button class="modal-button accent" id="sendTradeBtn" type="button">
+            ${icon("send")} ${online.active ? `发送给 ${escapeHtml(recipient.name)}` : `交给 ${escapeHtml(recipient.name)} 确认`}
+          </button>
+          <button class="modal-button ghost" id="editTradeBtn" type="button">返回修改</button>
+        </div>
+      `,
+      { dismissible: false, cardClass: "trade-modal-card" },
+    );
+    bind("editTradeBtn", "click", () => openTradeModal(offer));
+    bind("sendTradeBtn", "click", () => {
+      if (online.active) {
+        sendTradeProposal(offer, recipient);
+      } else {
+        showOfflineTradeConfirmation(offer, playerById(offer.fromId), recipient);
+      }
+    });
+  }
+
+  function sendTradeProposal(offer, recipient) {
+    const tradeId = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    online.outgoingTrades.set(tradeId, offer);
+    window.OnlineClient.send({
+      type: "trade_offer",
+      tradeId,
+      toId: recipient.id,
+      offer,
+    });
+    hideGeneric();
+    showToast(`交易提案已发送给 ${recipient.name}，等待对方确认。`, "send");
+  }
+
+  function showOfflineTradeConfirmation(offer, player, recipient) {
     showGeneric(
       `
         <div class="modal-title-row">
           <span class="modal-kicker">TRADE OFFER</span>
           <h2 class="modal-title">请 ${escapeHtml(recipient.name)} 确认</h2>
-          <p class="modal-subtitle">请让对方在自己的设备上查看，并由对方决定是否接受。</p>
+          <p class="modal-subtitle">确认资产无误后接受或拒绝。</p>
         </div>
         ${tradeOfferHtml(offer)}
         <div class="modal-actions">
@@ -2191,7 +2321,7 @@
           <button class="modal-button ghost" id="rejectTradeBtn" type="button">拒绝交易</button>
         </div>
       `,
-      { dismissible: false },
+      { dismissible: false, cardClass: "trade-modal-card" },
     );
     bind("acceptTradeBtn", "click", () => executeTrade(offer));
     bind("rejectTradeBtn", "click", () => {
@@ -2206,22 +2336,45 @@
   function tradeOfferHtml(offer) {
     const from = playerById(offer.fromId);
     const to = playerById(offer.toId);
-    const itemList = (propertyIds, cash, fallback) => {
-      const names = propertyIds.map((id) => tileById(id).name);
-      if (cash) names.push(money(cash));
-      return names.length ? names.map(escapeHtml).join("、") : fallback;
+    const renderOfferItems = (propertyIds, cash, fallback) => {
+      const items = [];
+      if (cash) {
+        items.push(`
+          <div class="offer-item cash">
+            <span class="offer-item-icon">${icon("banknote")}</span>
+            <span class="offer-item-copy"><strong>现金</strong><small>${money(cash)}</small></span>
+          </div>`);
+      }
+      propertyIds.forEach((id) => {
+        const tile = tileById(id);
+        const prop = getProperty(id);
+        items.push(`
+          <div class="offer-item" style="--offer-property-color:${tileColor(tile)}">
+            <span class="offer-property-swatch"></span>
+            <span class="offer-item-copy"><strong>${escapeHtml(tile.name)}</strong><small>${escapeHtml(
+              tile.country ? COUNTRIES[tile.country].name : tile.type === "transport" ? "环球交通" : "公共事业",
+            )}${prop.mortgaged ? " · 已抵押" : ""}</small></span>
+            <span class="offer-item-price">${money(tile.price)}</span>
+          </div>`);
+      });
+      return items.length ? items.join("") : `<div class="offer-empty">${escapeHtml(fallback)}</div>`;
     };
+    const assetValue = (propertyIds, cash) =>
+      Math.round(Number(cash || 0) + propertyIds.reduce((sum, id) => sum + Number(tileById(id)?.price || 0), 0));
+    const side = (player, title, propertyIds, cash, fallback) => `
+      <div class="offer-side" style="--offer-color:${player.color}">
+        <div class="offer-person">
+          <span class="offer-avatar">${escapeHtml(playerInitials(player.name))}</span>
+          <span><strong>${escapeHtml(player.name)}</strong><small>${title}</small></span>
+        </div>
+        <div class="offer-items">${renderOfferItems(propertyIds, cash, fallback)}</div>
+        <div class="offer-value"><span>牌面价值</span><strong>${money(assetValue(propertyIds, cash))}</strong></div>
+      </div>`;
     return `
       <div class="trade-offer">
-        <div class="offer-side">
-          <h4>${escapeHtml(from.name)} 付出</h4>
-          <p>${itemList(offer.giveProps, offer.giveCash, "不付出")}</p>
-        </div>
+        ${side(from, "发起方 · 付出", offer.giveProps, offer.giveCash, "不付出资产")}
         <div class="offer-direction">${icon("arrow-right-left")}</div>
-        <div class="offer-side">
-          <h4>${escapeHtml(to.name)} 付出</h4>
-          <p>${itemList(offer.getProps, offer.getCash, "不付出")}</p>
-        </div>
+        ${side(to, "接收方 · 付出", offer.getProps, offer.getCash, "不付出资产")}
       </div>`;
   }
 
@@ -2229,12 +2382,23 @@
     const from = playerById(offer.fromId);
     const to = playerById(offer.toId);
     if (!from || !to) return;
-    if (from.cash < offer.giveCash || to.cash < offer.getCash) {
+    const giveCash = Math.max(0, Math.round(Number(offer.giveCash) || 0));
+    const getCash = Math.max(0, Math.round(Number(offer.getCash) || 0));
+    const giveProps = [...new Set(offer.giveProps.map(Number))];
+    const getProps = [...new Set(offer.getProps.map(Number))];
+    if (from.cash < giveCash || to.cash < getCash) {
       showToast("交易双方的现金已经发生变化。", "circle-alert");
       return;
     }
     if (
-      [...offer.giveProps, ...offer.getProps].some((id) => {
+      giveProps.some((id) => getProperty(id).owner !== from.id) ||
+      getProps.some((id) => getProperty(id).owner !== to.id)
+    ) {
+      showToast("有地产已经换了主人，交易无法继续。", "circle-alert");
+      return;
+    }
+    if (
+      [...giveProps, ...getProps].some((id) => {
         const prop = getProperty(id);
         return prop.houses > 0;
       })
@@ -2243,16 +2407,16 @@
       return;
     }
 
-    offer.giveProps.forEach((id) => {
+    giveProps.forEach((id) => {
       getProperty(id).owner = to.id;
     });
-    offer.getProps.forEach((id) => {
+    getProps.forEach((id) => {
       getProperty(id).owner = from.id;
     });
-    from.cash -= offer.giveCash;
-    to.cash += offer.giveCash;
-    to.cash -= offer.getCash;
-    from.cash += offer.getCash;
+    from.cash -= giveCash;
+    to.cash += giveCash;
+    to.cash -= getCash;
+    from.cash += getCash;
     addLog(`${from.name} 与 ${to.name} 完成交易。`);
     hideGeneric();
     showToast("交易完成，地产和现金已更新。", "handshake");
@@ -2927,7 +3091,7 @@
           <button class="modal-button ghost" id="rejectRemoteTradeBtn" type="button">拒绝</button>
         </div>
       `,
-      { dismissible: false },
+      { dismissible: false, cardClass: "trade-modal-card" },
     );
     bind("acceptRemoteTradeBtn", "click", () => {
       window.OnlineClient.send({
