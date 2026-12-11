@@ -753,7 +753,7 @@
       const coordinate = tileCoordinates(tile.id);
       const prop = ownableTile(tile) && game ? getProperty(tile.id) : null;
       const owner = prop ? playerById(prop.owner) : null;
-      const isCorner = [0, 11, 22, 33].includes(tile.id);
+      const isCorner = [0, 10, 20, 30].includes(tile.id);
       const isCard = ["fund", "card", "tax", "start", "jail", "parking", "gotojail"].includes(tile.type);
       const node = document.createElement("div");
       const classes = ["tile"];
