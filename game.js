@@ -5,10 +5,15 @@
   const START_CASH = 1500;
   const GO_SALARY = 200;
   const JAIL_BAIL = 50;
-  const START_CASH_OPTIONS = [1000, 1500, 2000, 3000];
+  const START_CASH_OPTIONS = [500, 1000, 1500, 2000, 2500, 3000];
   const DEFAULT_GAME_SETTINGS = {
     startCash: START_CASH,
     jailCollectRent: true,
+    rentDouble: true,
+    vacationCash: false,
+    allowMortgage: true,
+    evenBuild: true,
+    randomFirstPlayer: true,
   };
 
   const COLORS = [
@@ -415,6 +420,8 @@
       "currentStatus",
       "activeStartCash",
       "activeJailRent",
+      "vacationPotBadge",
+      "activeVacationPot",
       "centerPlayerName",
       "playersList",
       "playerCount",
@@ -438,6 +445,7 @@
       "closeSetupBtn",
       "newGameBtn",
       "soundBtn",
+      "setupRulesBtn",
       "rulesBtn",
       "onlineStatusBar",
       "onlineStatusText",
@@ -459,6 +467,11 @@
       "lobbyPlayerGrid",
       "startCashOptions",
       "jailRentToggle",
+      "rentDoubleToggle",
+      "vacationCashToggle",
+      "mortgageRuleToggle",
+      "evenBuildToggle",
+      "randomFirstToggle",
       "roomRuleHint",
       "leaveRoomBtn",
       "genericModal",
@@ -600,6 +613,11 @@
     return {
       startCash: START_CASH_OPTIONS.includes(startCash) ? startCash : DEFAULT_GAME_SETTINGS.startCash,
       jailCollectRent: settings.jailCollectRent !== false,
+      rentDouble: settings.rentDouble !== false,
+      vacationCash: settings.vacationCash === true,
+      allowMortgage: settings.allowMortgage !== false,
+      evenBuild: settings.evenBuild !== false,
+      randomFirstPlayer: settings.randomFirstPlayer !== false,
     };
   }
 
@@ -880,6 +898,7 @@
       dom.currentStatus.textContent = "创建或加入房间，开始环球旅程";
       dom.activeStartCash.textContent = money(DEFAULT_GAME_SETTINGS.startCash);
       dom.activeJailRent.textContent = "监狱收租";
+      dom.vacationPotBadge.hidden = true;
       dom.centerPlayerName.textContent = "等待开局";
       dom.roundLabel.textContent = "等待开局";
       dom.board.classList.remove("your-turn");
@@ -898,6 +917,8 @@
     dom.currentPosition.textContent = tileLabel(tile);
     dom.activeStartCash.textContent = money(settings.startCash);
     dom.activeJailRent.textContent = settings.jailCollectRent ? "监狱收租" : "监狱停租";
+    dom.vacationPotBadge.hidden = !settings.vacationCash;
+    dom.activeVacationPot.textContent = money(game.vacationPot || 0);
     dom.currentStatus.textContent = mine
       ? status
       : online.active
@@ -1137,6 +1158,11 @@
         pulseTile(effect.tileId);
         spawnSparkBurst(effect.tileId, "#f2c34d");
       }
+      if (effect.type === "vacation") {
+        playSound("rent");
+        pulseTile(effect.tileId);
+        spawnMoneyEffect(effect.tileId, effect.amount || 0, true);
+      }
     });
   }
 
@@ -1205,6 +1231,7 @@
       if (!parsed || !Array.isArray(parsed.players) || !parsed.players.length) return null;
       if (!parsed.properties || !Array.isArray(parsed.logs)) return null;
       parsed.settings = normalizeGameSettings(parsed.settings);
+      parsed.vacationPot = Math.max(0, Number(parsed.vacationPot) || 0);
       parsed.players.forEach((player) => {
         if (player.inJail) player.pos = jailTileId();
       });
@@ -1234,16 +1261,20 @@
     game = {
       version: 1,
       players,
-      currentPlayerIndex: 0,
       round: 1,
       phase: "roll",
       doubles: 0,
       lastRoll: null,
       properties,
       settings,
+      vacationPot: 0,
       logs: [],
       winnerId: null,
       createdAt: Date.now(),
+      currentPlayerIndex:
+        settings.randomFirstPlayer && players.length > 1
+          ? Math.floor(Math.random() * players.length)
+          : 0,
     };
     pendingDebt = null;
     busy = false;
@@ -1541,6 +1572,15 @@
     }
 
     if (tile.type === "parking") {
+      if (gameSettings().vacationCash && game.vacationPot > 0) {
+        const amount = game.vacationPot;
+        game.vacationPot = 0;
+        player.cash += amount;
+        addLog(`${player.name} 停在自由广场，领取度假金 ${money(amount)}。`);
+        showToast(`领取度假金 ${money(amount)}。`, "banknote");
+        setEffect("vacation", { tileId: tile.id, playerId: player.id, amount });
+        return { deferred: false };
+      }
       addLog(`${player.name} 到达自由广场，免费休整。`);
       showToast("自由广场：本回合无需额外支付。", "coffee");
       return { deferred: false };
@@ -1575,7 +1615,7 @@
     const group = countryTiles(tile.country);
     const ownsWholeCountry = group.every((countryTile) => getProperty(countryTile.id).owner === ownerId);
     const base = tile.rents[Math.min(prop.houses, 5)];
-    if (prop.houses === 0 && ownsWholeCountry) return base * 2;
+    if (prop.houses === 0 && ownsWholeCountry && gameSettings().rentDouble) return base * 2;
     return base;
   }
 
@@ -1587,6 +1627,8 @@
       if (creditorId !== null && creditorId !== undefined) {
         const creditor = playerById(creditorId);
         if (creditor) creditor.cash += value;
+      } else if (gameSettings().vacationCash) {
+        game.vacationPot = (game.vacationPot || 0) + value;
       }
       return true;
     }
@@ -2075,9 +2117,9 @@
 
     const canBuildNow = tile.type === "property" && canBuildOnTile(player, tile);
     const canSellNow = tile.type === "property" && canSellHouse(tile);
-    const canMortgageNow = prop.houses === 0 && !prop.mortgaged;
+    const canMortgageNow = gameSettings().allowMortgage && prop.houses === 0 && !prop.mortgaged;
     const unmortgageCost = Math.ceil(tile.price * 0.55);
-    const canUnmortgageNow = prop.mortgaged && player.cash >= unmortgageCost;
+    const canUnmortgageNow = gameSettings().allowMortgage && prop.mortgaged && player.cash >= unmortgageCost;
     let buttons = "";
 
     if (tile.type === "property") {
@@ -2132,6 +2174,10 @@
     }
 
     if (action === "mortgage") {
+      if (!gameSettings().allowMortgage) {
+        showToast("本局已关闭抵押功能。", "lock-keyhole");
+        return;
+      }
       if (prop.houses > 0) {
         showToast("请先卖掉房屋，再抵押地产。", "house");
         return;
@@ -2145,6 +2191,10 @@
     }
 
     if (action === "unmortgage") {
+      if (!gameSettings().allowMortgage) {
+        showToast("本局已关闭抵押功能。", "lock-keyhole");
+        return;
+      }
       const cost = Math.ceil(tile.price * 0.55);
       if (player.cash < cost) return;
       player.cash -= cost;
@@ -2171,7 +2221,7 @@
     const prop = getProperty(tile.id);
     if (prop.houses >= 5) return false;
     const minHouses = Math.min(...group.map((item) => getProperty(item.id).houses));
-    return prop.houses === minHouses;
+    return !gameSettings().evenBuild || prop.houses === minHouses;
   }
 
   function canSellHouse(tile) {
@@ -2179,7 +2229,7 @@
     if (prop.houses <= 0) return false;
     const group = countryTiles(tile.country);
     const maxHouses = Math.max(...group.map((item) => getProperty(item.id).houses));
-    return prop.houses === maxHouses;
+    return !gameSettings().evenBuild || prop.houses === maxHouses;
   }
 
   function openTradeModal(draft = null) {
@@ -2641,6 +2691,13 @@
   }
 
   function openRulesModal() {
+    const settings = game
+      ? gameSettings()
+      : online.active && online.room
+        ? normalizeGameSettings(online.room.settings)
+        : DEFAULT_GAME_SETTINGS;
+    const ruleChip = (label, enabled) =>
+      `<span class="${enabled ? "" : "is-off"}">${icon(enabled ? "check" : "x")}${escapeHtml(label)}</span>`;
     showGeneric(
       `
         <div class="modal-title-row">
@@ -2648,17 +2705,27 @@
           <h2 class="modal-title">环球大亨规则</h2>
           <p class="modal-subtitle">经典地产交易玩法，2—8 人在线房间，每个人只控制自己的角色。</p>
         </div>
+        <div class="rule-summary-chips" aria-label="当前房间规则">
+          <span>${icon("wallet-cards")}启动资金 ${money(settings.startCash)}</span>
+          ${ruleChip("成套租金 ×2", settings.rentDouble)}
+          ${ruleChip("度假金池", settings.vacationCash)}
+          ${ruleChip("允许抵押", settings.allowMortgage)}
+          ${ruleChip("均建房屋", settings.evenBuild)}
+          ${ruleChip("随机先手", settings.randomFirstPlayer)}
+          ${ruleChip("监狱收租", settings.jailCollectRent)}
+        </div>
         <div class="help-grid">
           <div class="help-item">${icon("dices")}<strong>移动与奖励</strong><p>掷两颗骰子沿棋盘前进。经过或停在起点领取 $200；掷出对子可再掷一次，连续三次对子直接入狱。</p></div>
-          <div class="help-item">${icon("landmark")}<strong>买地与收租</strong><p>停在无主产业上可选择购买。别人再次停到时支付租金；同一国家的全部地产持有后，空地租金翻倍。</p></div>
-          <div class="help-item">${icon("building-2")}<strong>建房与旅馆</strong><p>整国持有且没有抵押时，可按平衡顺序建房。第 5 级建筑为旅馆，租金大幅提高。</p></div>
+          <div class="help-item">${icon("landmark")}<strong>买地与收租</strong><p>停在无主产业上可选择购买。别人再次停到时支付租金；${settings.rentDouble ? "本局成套空地租金翻倍。" : "本局成套空地不额外翻倍。"}</p></div>
+          <div class="help-item">${icon("building-2")}<strong>建房与旅馆</strong><p>整国持有且没有抵押时，${settings.evenBuild ? "同一组房屋必须按均建规则逐级建设。" : "本局关闭均建限制，可以集中发展单块地产。"}第 5 级建筑为旅馆，租金大幅提高。</p></div>
           <div class="help-item">${icon("handshake")}<strong>玩家交易</strong><p>现金和地产可以自由交换。带建筑的产业不能直接交易，需要先卖掉房屋。</p></div>
           <div class="help-item">${icon("shield")}<strong>监狱</strong><p>入狱后最多尝试三回合掷出对子，也可以立即支付 $50 保释。${
-            gameSettings().jailCollectRent
+            settings.jailCollectRent
               ? "本局开启监狱收租，业主在监狱中仍可收取名下产业租金。"
               : "本局关闭监狱收租，业主在监狱期间暂停收取租金。"
           }</p></div>
-          <div class="help-item">${icon("lock-keyhole")}<strong>抵押与破产</strong><p>缺现金时可按地价一半抵押，赎回需支付 55%。无法结清欠款时，可以宣布破产并转移资产。</p></div>
+          <div class="help-item">${icon("lock-keyhole")}<strong>抵押与破产</strong><p>${settings.allowMortgage ? "本局开放抵押：可按地价一半抵押，赎回需支付 55%。" : "本局关闭抵押，只能用现金、卖房或交易筹资。"}无法结清欠款时，可以宣布破产并转移资产。</p></div>
+          <div class="help-item">${icon("banknote")}<strong>度假金池</strong><p>${settings.vacationCash ? "本局税款和银行费用会进入度假金池，停在自由广场可领取全部余额。" : "本局不启用度假金池，税款直接归银行，自由广场没有奖金。"}</p></div>
         </div>
         <div class="modal-actions">
           <button class="modal-button dark" id="closeRulesBtn" type="button">知道了</button>
@@ -2808,6 +2875,16 @@
     });
     dom.jailRentToggle.checked = roomSettings.jailCollectRent;
     dom.jailRentToggle.disabled = !canEditRules;
+    [
+      [dom.rentDoubleToggle, roomSettings.rentDouble],
+      [dom.vacationCashToggle, roomSettings.vacationCash],
+      [dom.mortgageRuleToggle, roomSettings.allowMortgage],
+      [dom.evenBuildToggle, roomSettings.evenBuild],
+      [dom.randomFirstToggle, roomSettings.randomFirstPlayer],
+    ].forEach(([toggle, checked]) => {
+      toggle.checked = checked;
+      toggle.disabled = !canEditRules;
+    });
     dom.roomRuleHint.textContent = canEditRules ? "房主可在开局前修改" : "由房主设置";
 
     const inviteUrl = new URL(window.location.href);
@@ -2988,6 +3065,7 @@
         pos: player.inJail ? jailTileId() : player.pos,
       })),
       settings: normalizeGameSettings(snapshot.settings),
+      vacationPot: Math.max(0, Number(snapshot.vacationPot) || 0),
       logs: Array.isArray(snapshot.logs) ? snapshot.logs : [],
     };
     normalized.currentPlayerIndex = Math.max(
@@ -3166,7 +3244,17 @@
     dom.jailRentToggle.addEventListener("change", () => {
       updateRoomSettings({ jailCollectRent: dom.jailRentToggle.checked });
     });
+    [
+      [dom.rentDoubleToggle, "rentDouble"],
+      [dom.vacationCashToggle, "vacationCash"],
+      [dom.mortgageRuleToggle, "allowMortgage"],
+      [dom.evenBuildToggle, "evenBuild"],
+      [dom.randomFirstToggle, "randomFirstPlayer"],
+    ].forEach(([toggle, key]) => {
+      toggle.addEventListener("change", () => updateRoomSettings({ [key]: toggle.checked }));
+    });
     dom.copyRoomBtn.addEventListener("click", copyInviteLink);
+    dom.setupRulesBtn.addEventListener("click", openRulesModal);
     dom.leaveRoomBtn.addEventListener("click", leaveOnlineRoom);
     dom.closeSetupBtn.addEventListener("click", () => {
       if (!game) return;

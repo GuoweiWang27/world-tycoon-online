@@ -477,8 +477,13 @@
     normalizeSettings(settings = {}) {
       const startCash = Number(settings.startCash);
       return {
-        startCash: [1000, 1500, 2000, 3000].includes(startCash) ? startCash : 1500,
+        startCash: [500, 1000, 1500, 2000, 2500, 3000].includes(startCash) ? startCash : 1500,
         jailCollectRent: settings.jailCollectRent !== false,
+        rentDouble: settings.rentDouble !== false,
+        vacationCash: settings.vacationCash === true,
+        allowMortgage: settings.allowMortgage !== false,
+        evenBuild: settings.evenBuild !== false,
+        randomFirstPlayer: settings.randomFirstPlayer !== false,
       };
     }
 

@@ -124,6 +124,7 @@
           <div class="game-rule-strip" aria-label="本局规则">
             <span><i data-lucide="wallet-cards"></i><strong id="activeStartCash">$1,500</strong> 启动</span>
             <span><i data-lucide="shield"></i><strong id="activeJailRent">监狱收租</strong></span>
+            <span id="vacationPotBadge" hidden><i data-lucide="banknote"></i><strong id="activeVacationPot">$0</strong> 度假金</span>
           </div>
           <div class="current-actions">
             <button class="text-button" id="assetsBtn" type="button" disabled>
@@ -212,6 +213,10 @@
               <i data-lucide="radio-tower"></i>
               <span id="networkModeLabel">连接中</span>
             </span>
+            <button class="setup-rules-button" id="setupRulesBtn" type="button">
+              <i data-lucide="book-open"></i>
+              <span>规则</span>
+            </button>
             <button class="icon-button quiet" id="closeSetupBtn" type="button" aria-label="关闭设置" title="关闭设置" hidden>
               <i data-lucide="x"></i>
             </button>
@@ -288,9 +293,11 @@
                 <small>所有玩家开局时的现金</small>
               </div>
               <div class="cash-options" id="startCashOptions" role="group" aria-label="选择启动资金">
+                <button type="button" data-start-cash="500">$500</button>
                 <button type="button" data-start-cash="1000">$1,000</button>
                 <button type="button" data-start-cash="1500" class="active">$1,500</button>
                 <button type="button" data-start-cash="2000">$2,000</button>
+                <button type="button" data-start-cash="2500">$2,500</button>
                 <button type="button" data-start-cash="3000">$3,000</button>
               </div>
             </div>
@@ -302,6 +309,28 @@
               <input id="jailRentToggle" type="checkbox" checked>
               <span class="toggle-track" aria-hidden="true"><span></span></span>
             </label>
+            <div class="advanced-rule-grid" aria-label="更多房间规则">
+              <label class="compact-rule" for="rentDoubleToggle">
+                <input id="rentDoubleToggle" type="checkbox" checked>
+                <span>成套租金 ×2</span>
+              </label>
+              <label class="compact-rule" for="vacationCashToggle">
+                <input id="vacationCashToggle" type="checkbox">
+                <span>度假金池</span>
+              </label>
+              <label class="compact-rule" for="mortgageRuleToggle">
+                <input id="mortgageRuleToggle" type="checkbox" checked>
+                <span>允许抵押</span>
+              </label>
+              <label class="compact-rule" for="evenBuildToggle">
+                <input id="evenBuildToggle" type="checkbox" checked>
+                <span>均建房屋</span>
+              </label>
+              <label class="compact-rule" for="randomFirstToggle">
+                <input id="randomFirstToggle" type="checkbox" checked>
+                <span>随机先手</span>
+              </label>
+            </div>
           </section>
           <div class="lobby-player-head">
             <span>玩家席位</span>

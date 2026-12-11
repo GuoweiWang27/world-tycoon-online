@@ -6684,3 +6684,122 @@ body {
     width: auto;
   }
 }
+
+/* Expanded room rules */
+.setup-rules-button {
+  display: inline-flex;
+  min-height: 28px;
+  align-items: center;
+  gap: 5px;
+  padding: 0 9px;
+  color: #b7aac6;
+  border: 1px solid rgba(206, 198, 225, 0.11);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.025);
+  cursor: pointer;
+  font-size: 9px;
+  font-weight: 800;
+}
+
+.setup-rules-button:hover {
+  color: #fff;
+  border-color: rgba(140, 71, 224, 0.32);
+  background: rgba(140, 71, 224, 0.08);
+}
+
+.setup-rules-button svg {
+  width: 12px;
+  height: 12px;
+}
+
+.cash-options {
+  grid-template-columns: repeat(3, minmax(48px, 1fr));
+}
+
+.advanced-rule-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(206, 198, 225, 0.08);
+}
+
+.compact-rule {
+  position: relative;
+  display: flex;
+  min-height: 30px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  color: #9e91af;
+  border: 1px solid rgba(206, 198, 225, 0.08);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.018);
+  cursor: pointer;
+  font-size: 8px;
+  font-weight: 800;
+}
+
+.compact-rule:has(input:checked) {
+  color: #d8cff0;
+  border-color: rgba(140, 71, 224, 0.23);
+  background: rgba(140, 71, 224, 0.07);
+}
+
+.compact-rule input {
+  width: 12px;
+  height: 12px;
+  margin: 0;
+  accent-color: #8c47e0;
+}
+
+.compact-rule:has(input:disabled) {
+  cursor: default;
+  opacity: 0.65;
+}
+
+.rule-summary-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+  padding: 10px;
+  border: 1px solid rgba(206, 198, 225, 0.09);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.022);
+}
+
+.rule-summary-chips span {
+  display: inline-flex;
+  min-height: 27px;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px;
+  color: #d8d0e2;
+  border: 1px solid rgba(206, 198, 225, 0.1);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.025);
+  font-size: 8px;
+  font-weight: 800;
+}
+
+.rule-summary-chips .is-off {
+  color: #80738e;
+  opacity: 0.78;
+}
+
+@media (max-width: 720px) {
+  .setup-rules-button span {
+    display: none;
+  }
+
+  .setup-rules-button {
+    width: 28px;
+    justify-content: center;
+    padding: 0;
+  }
+
+  .advanced-rule-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
