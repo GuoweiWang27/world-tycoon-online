@@ -375,6 +375,14 @@
   let busy = false;
   let pendingDebt = null;
   let currentModalOptions = null;
+  let tradeActorId = null;
+  let audioContext = null;
+  let soundMuted = false;
+  try {
+    soundMuted = localStorage.getItem("world-tycoon-sound-muted") === "true";
+  } catch {
+    // Sound preference is optional.
+  }
   const online = {
     active: false,
     room: null,
@@ -429,6 +437,7 @@
       "startGameLabel",
       "closeSetupBtn",
       "newGameBtn",
+      "soundBtn",
       "rulesBtn",
       "onlineStatusBar",
       "onlineStatusText",
@@ -491,6 +500,99 @@
     const green = Number.parseInt(hex.slice(2, 4), 16);
     const blue = Number.parseInt(hex.slice(4, 6), 16);
     return `rgba(${red}, ${green}, ${blue}, ${alpha})`;
+  }
+
+  const SOUND_PATTERNS = {
+    click: [[0, 240, 0.045, 0.025, "triangle"]],
+    dice: [
+      [0, 170, 0.06, 0.035, "square"],
+      [0.08, 250, 0.06, 0.03, "square"],
+      [0.16, 190, 0.07, 0.035, "square"],
+    ],
+    buy: [
+      [0, 392, 0.08, 0.04, "triangle"],
+      [0.08, 523, 0.1, 0.04, "triangle"],
+      [0.18, 659, 0.14, 0.035, "sine"],
+    ],
+    rent: [
+      [0, 659, 0.08, 0.03, "sine"],
+      [0.09, 523, 0.12, 0.03, "triangle"],
+    ],
+    trade: [
+      [0, 440, 0.07, 0.035, "triangle"],
+      [0.08, 554, 0.08, 0.035, "triangle"],
+      [0.17, 659, 0.13, 0.035, "sine"],
+    ],
+    build: [
+      [0, 294, 0.07, 0.035, "square"],
+      [0.08, 392, 0.08, 0.035, "triangle"],
+      [0.17, 523, 0.1, 0.03, "sine"],
+    ],
+    mortgage: [
+      [0, 330, 0.08, 0.03, "triangle"],
+      [0.08, 247, 0.12, 0.03, "triangle"],
+    ],
+    jail: [
+      [0, 196, 0.12, 0.04, "sawtooth"],
+      [0.13, 147, 0.16, 0.035, "triangle"],
+    ],
+    turn: [[0, 523, 0.1, 0.025, "sine"]],
+    win: [
+      [0, 523, 0.12, 0.04, "triangle"],
+      [0.12, 659, 0.12, 0.04, "triangle"],
+      [0.24, 784, 0.18, 0.04, "triangle"],
+      [0.42, 1047, 0.22, 0.035, "sine"],
+    ],
+  };
+
+  function getAudioContext() {
+    const AudioCtor = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtor) return null;
+    if (!audioContext) audioContext = new AudioCtor();
+    if (audioContext.state === "suspended") audioContext.resume().catch(() => {});
+    return audioContext;
+  }
+
+  function playSound(name) {
+    if (soundMuted) return;
+    const context = getAudioContext();
+    const pattern = SOUND_PATTERNS[name];
+    if (!context || !pattern) return;
+    const now = context.currentTime;
+    pattern.forEach(([delay, frequency, duration, volume, type]) => {
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+      oscillator.type = type;
+      oscillator.frequency.setValueAtTime(frequency, now + delay);
+      gain.gain.setValueAtTime(0.0001, now + delay);
+      gain.gain.exponentialRampToValueAtTime(volume, now + delay + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + delay + duration);
+      oscillator.connect(gain);
+      gain.connect(context.destination);
+      oscillator.start(now + delay);
+      oscillator.stop(now + delay + duration + 0.02);
+    });
+  }
+
+  function updateSoundButton() {
+    if (!dom.soundBtn) return;
+    dom.soundBtn.classList.toggle("is-muted", soundMuted);
+    dom.soundBtn.setAttribute("aria-pressed", String(!soundMuted));
+    dom.soundBtn.setAttribute("aria-label", soundMuted ? "开启音效" : "关闭音效");
+    dom.soundBtn.title = soundMuted ? "开启音效" : "关闭音效";
+    dom.soundBtn.innerHTML = icon(soundMuted ? "volume-x" : "volume-2");
+    refreshIcons();
+  }
+
+  function toggleSound() {
+    soundMuted = !soundMuted;
+    try {
+      localStorage.setItem("world-tycoon-sound-muted", String(soundMuted));
+    } catch {
+      // Ignore unavailable storage.
+    }
+    updateSoundButton();
+    if (!soundMuted) playSound("click");
   }
 
   function normalizeGameSettings(settings = {}) {
@@ -846,6 +948,7 @@
             <div class="player-info">
               <strong>${escapeHtml(player.name)}</strong>
               <span>${escapeHtml(status)}</span>
+              <small class="player-net-worth">净资产 ${money(netWorth(player.id))}</small>
             </div>
             <div class="player-money">${money(player.cash)}</div>
           </div>`;
@@ -1019,15 +1122,18 @@
         pulseTile(effect.tileId);
       }
       if (effect.type === "purchase") {
+        playSound("buy");
         pulseTile(effect.tileId);
         spawnSparkBurst(effect.tileId, effect.color || "#d6ac57");
         spawnMoneyEffect(effect.tileId, effect.amount || 0);
       }
       if (effect.type === "rent") {
+        playSound("rent");
         pulseTile(effect.tileId);
         spawnMoneyEffect(effect.tileId, effect.amount || 0);
       }
       if (effect.type === "building") {
+        playSound("build");
         pulseTile(effect.tileId);
         spawnSparkBurst(effect.tileId, "#f2c34d");
       }
@@ -1207,6 +1313,7 @@
   }
 
   async function animateDice(d1, d2) {
+    playSound("dice");
     renderDice([randomDie(), randomDie()], true);
     await delay(340);
     renderDice([d1, d2], true);
@@ -1342,6 +1449,7 @@
   }
 
   function sendToJail(player) {
+    playSound("jail");
     player.pos = jailTileId();
     player.inJail = true;
     player.jailTurns = 0;
@@ -2020,6 +2128,7 @@
       player.cash += refund;
       addLog(`${player.name} 出售 ${tile.name} 的一级建筑，收回 ${money(refund)}。`);
       showToast(`出售建筑，收回 ${money(refund)}。`, "undo-2");
+      playSound("mortgage");
     }
 
     if (action === "mortgage") {
@@ -2032,6 +2141,7 @@
       player.cash += value;
       addLog(`${player.name} 抵押 ${tileLabel(tile)}，获得 ${money(value)}。`);
       showToast(`已抵押 ${tile.name}，获得 ${money(value)}。`, "lock-keyhole");
+      playSound("mortgage");
     }
 
     if (action === "unmortgage") {
@@ -2041,6 +2151,7 @@
       prop.mortgaged = false;
       addLog(`${player.name} 赎回 ${tileLabel(tile)}，支付 ${money(cost)}。`);
       showToast(`已赎回 ${tile.name}。`, "unlock");
+      playSound("buy");
     }
 
     saveGame();
@@ -2073,7 +2184,8 @@
 
   function openTradeModal(draft = null) {
     if (!game || busy || pendingDebt || game.phase === "gameover") return;
-    const player = currentPlayer();
+    tradeActorId = Number.isInteger(draft?.fromId) ? draft.fromId : online.playerId ?? currentPlayer().id;
+    const player = playerById(tradeActorId) || currentPlayer();
     const recipients = alivePlayers().filter((item) => {
       if (item.id === player.id) return false;
       if (!online.active) return true;
@@ -2109,7 +2221,7 @@
 
   function renderTradeComposer(draft = null) {
     if (!game) return;
-    const player = currentPlayer();
+    const player = playerById(tradeActorId) || currentPlayer();
     const recipientId = Number(document.getElementById("tradeRecipient")?.value);
     const recipient = playerById(recipientId);
     if (!recipient) return;
@@ -2214,7 +2326,7 @@
   function updateTradeLiveSummary() {
     const target = document.getElementById("tradeLiveSummary");
     if (!target || !game) return;
-    const player = currentPlayer();
+    const player = playerById(tradeActorId) || currentPlayer();
     const recipientId = Number(document.getElementById("tradeRecipient")?.value);
     const recipient = playerById(recipientId);
     if (!recipient) return;
@@ -2238,7 +2350,7 @@
   }
 
   function reviewTrade(recipient) {
-    const player = currentPlayer();
+    const player = playerById(tradeActorId) || currentPlayer();
     const giveProps = [...document.querySelectorAll('[data-trade-side="give"]:checked')].map((input) =>
       Number(input.value),
     );
@@ -2418,6 +2530,7 @@
     to.cash -= getCash;
     from.cash += getCash;
     addLog(`${from.name} 与 ${to.name} 完成交易。`);
+    playSound("trade");
     hideGeneric();
     showToast("交易完成，地产和现金已更新。", "handshake");
     renderAll();
@@ -2475,6 +2588,7 @@
   function finishGame() {
     const alive = alivePlayers();
     const winner = alive[0] || null;
+    playSound("win");
     game.phase = "gameover";
     game.winnerId = winner ? winner.id : null;
     pendingDebt = null;
@@ -2916,6 +3030,7 @@
       (previousTurn !== game.currentPlayerIndex || previousRound !== game.round);
     if (isMyTurn() && turnChanged && game.phase !== "gameover") {
       showToast("轮到你了。", "sparkles");
+      playSound("turn");
     }
     if (game.phase === "gameover" && game.winnerId !== null) openWinnerModal();
   }
@@ -3013,7 +3128,10 @@
         showToast("操作没有完成，请再试一次。", "circle-alert");
       });
     });
-    dom.endTurnBtn.addEventListener("click", endTurn);
+    dom.endTurnBtn.addEventListener("click", () => {
+      playSound("click");
+      endTurn();
+    });
     dom.assetsBtn.addEventListener("click", () => openAssetsModal(currentPlayer().id));
     dom.tradeBtn.addEventListener("click", openTradeModal);
     dom.bailBtn.addEventListener("click", () => {
@@ -3027,6 +3145,7 @@
       if (game) confirmAbandonGame();
       else openSetup();
     });
+    dom.soundBtn.addEventListener("click", toggleSound);
     dom.createRoomBtn.addEventListener("click", createOnlineRoom);
     dom.joinRoomBtn.addEventListener("click", () => joinOnlineRoom());
     dom.roomCodeInput.addEventListener("keydown", (event) => {
@@ -3070,6 +3189,13 @@
         dismissGeneric();
       }
     });
+    document.addEventListener(
+      "pointerdown",
+      () => {
+        if (!soundMuted) getAudioContext();
+      },
+      { passive: true },
+    );
   }
 
   function handleIncomingTrade(message) {
@@ -3088,12 +3214,18 @@
         ${tradeOfferHtml(message.offer)}
         <div class="modal-actions">
           <button class="modal-button accent" id="acceptRemoteTradeBtn" type="button">接受交易</button>
+          <button class="modal-button dark" id="counterRemoteTradeBtn" type="button">反报价</button>
           <button class="modal-button ghost" id="rejectRemoteTradeBtn" type="button">拒绝</button>
         </div>
       `,
       { dismissible: false, cardClass: "trade-modal-card" },
     );
     bind("acceptRemoteTradeBtn", "click", () => {
+      const button = document.getElementById("acceptRemoteTradeBtn");
+      if (button) {
+        button.disabled = true;
+        button.textContent = "处理中…";
+      }
       window.OnlineClient.send({
         type: "trade_response",
         tradeId: message.tradeId,
@@ -3101,6 +3233,25 @@
         accepted: true,
       });
       hideGeneric();
+    });
+    bind("counterRemoteTradeBtn", "click", () => {
+      const counterOffer = {
+        fromId: Number(message.offer.toId),
+        toId: Number(message.offer.fromId),
+        giveProps: [...message.offer.getProps],
+        getProps: [...message.offer.giveProps],
+        giveCash: Number(message.offer.getCash) || 0,
+        getCash: Number(message.offer.giveCash) || 0,
+      };
+      window.OnlineClient.send({
+        type: "trade_response",
+        tradeId: message.tradeId,
+        toId: message.fromId,
+        accepted: false,
+        countered: true,
+      });
+      hideGeneric();
+      openTradeModal(counterOffer);
     });
     bind("rejectRemoteTradeBtn", "click", () => {
       window.OnlineClient.send({
@@ -3120,6 +3271,11 @@
     const responder = playerById(message.fromId);
     if (message.accepted) {
       executeTrade(offer);
+    } else if (message.countered) {
+      addLog(`${responder?.name || "对方"} 拒绝了原提案，并提出了反报价。`);
+      showToast(`${responder?.name || "对方"} 提出了反报价。`, "arrow-left-right");
+      saveGame();
+      renderAll();
     } else {
       addLog(`${responder?.name || "对方"} 拒绝了 ${playerById(offer.fromId)?.name || "玩家"} 的交易提案。`);
       showToast("对方拒绝了交易提案。", "x");
@@ -3185,6 +3341,7 @@
 
   function init() {
     cacheDom();
+    updateSoundButton();
     renderDice([1, 1]);
     renderAll();
     attachEvents();

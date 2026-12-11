@@ -3191,6 +3191,43 @@ button:disabled {
   }
 }
 
+/* Sound control and richer player summaries */
+.sound-button {
+  position: relative;
+}
+
+.sound-button.is-muted {
+  color: #857990;
+  border-color: rgba(206, 198, 225, 0.08);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.sound-button.is-muted::after {
+  position: absolute;
+  width: 16px;
+  height: 1.5px;
+  content: "";
+  border-radius: 999px;
+  background: #df7770;
+  transform: rotate(-42deg);
+}
+
+.player-net-worth {
+  color: #83778f;
+  font-size: 7px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.player-info > span {
+  font-size: 8px;
+}
+
+.player-money {
+  font-variant-numeric: tabular-nums;
+}
+
 /* Refined trade desk */
 .trade-modal-card {
   width: min(860px, 100%);
