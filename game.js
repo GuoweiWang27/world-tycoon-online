@@ -14,6 +14,7 @@
     allowMortgage: true,
     evenBuild: true,
     randomFirstPlayer: true,
+    auction: true,
   };
 
   const COLORS = [
@@ -383,6 +384,7 @@
   let tradeActorId = null;
   let audioContext = null;
   let soundMuted = false;
+  let lastAuctionSignature = null;
   try {
     soundMuted = localStorage.getItem("world-tycoon-sound-muted") === "true";
   } catch {
@@ -472,6 +474,7 @@
       "mortgageRuleToggle",
       "evenBuildToggle",
       "randomFirstToggle",
+      "auctionToggle",
       "roomRuleHint",
       "leaveRoomBtn",
       "genericModal",
@@ -618,6 +621,7 @@
       allowMortgage: settings.allowMortgage !== false,
       evenBuild: settings.evenBuild !== false,
       randomFirstPlayer: settings.randomFirstPlayer !== false,
+      auction: settings.auction !== false,
     };
   }
 
@@ -940,6 +944,7 @@
     }
     if (game.phase === "end") return "本回合行动结束，可先管理资产或交易";
     if (game.phase === "action") return "正在处理当前落点";
+    if (game.phase === "auction") return "产业正在拍卖中";
     if (game.phase === "gameover") return "本局已经结束";
     return "";
   }
@@ -1013,7 +1018,12 @@
 
     const player = currentPlayer();
     const mine = isMyTurn();
-    const canAct = !busy && !pendingDebt && !player.bankrupt && game.phase !== "gameover" && mine;
+    const canAct =
+      !busy &&
+      !pendingDebt &&
+      !player.bankrupt &&
+      !["gameover", "auction"].includes(game.phase) &&
+      mine;
     const rollLabel = dom.rollBtn.querySelector("span");
     const rollIcon = dom.rollBtn.querySelector("[data-lucide]");
     rollLabel.textContent = player.inJail ? "尝试出狱" : "掷骰子";
@@ -1052,7 +1062,7 @@
 
   function renderTurnIndicator() {
     const existing = document.getElementById("turnBanner");
-    if (!online.active || !game || game.phase === "gameover") {
+    if (!online.active || !game || ["gameover", "auction"].includes(game.phase)) {
       existing?.remove();
       online.lastTurnKey = null;
       return;
@@ -1177,6 +1187,7 @@
     renderControls();
     renderTurnIndicator();
     renderSessionChip();
+    renderAuction();
     refreshIcons();
     window.requestAnimationFrame(() => {
       positionTokens();
@@ -1325,6 +1336,7 @@
 
   function hideGeneric() {
     currentModalOptions = null;
+    dom.genericModal.dataset.mode = "";
     hideModal(dom.genericModal);
   }
 
@@ -1669,14 +1681,13 @@
           <button class="modal-button accent" id="buyPropertyBtn" type="button" ${canBuy ? "" : "disabled"}>
             ${icon("shopping-bag")} 购买 ${money(tile.price)}
           </button>
-          <button class="modal-button ghost" id="skipPropertyBtn" type="button">暂不购买</button>
+          <button class="modal-button ghost" id="skipPropertyBtn" type="button">${gameSettings().auction ? "进入拍卖" : "暂不购买"}</button>
         </div>
         ${canBuy ? "" : '<p class="modal-subtitle" style="color:#a03626;margin-top:10px">现金不足，暂时无法购入。</p>'}
       `,
       {
         onClose: () => {
-          addLog(`${player.name} 放弃购买 ${tileLabel(tile)}。`);
-          finishTurnAfterRoll(player, Boolean(game.lastRoll?.isDouble));
+          declinePurchase(player, tile);
         },
       },
     );
@@ -1702,9 +1713,8 @@
     });
 
     bind("skipPropertyBtn", "click", () => {
-      addLog(`${player.name} 放弃购买 ${tileLabel(tile)}。`);
       hideGeneric();
-      finishTurnAfterRoll(player, Boolean(game.lastRoll?.isDouble));
+      declinePurchase(player, tile);
     });
   }
 
@@ -1713,6 +1723,220 @@
     prop.owner = ownerId;
     prop.houses = 0;
     prop.mortgaged = false;
+  }
+
+  function declinePurchase(player, tile) {
+    if (!game || !player || !tile) return;
+    addLog(`${player.name} 放弃购买 ${tileLabel(tile)}。`);
+    if (gameSettings().auction && !getProperty(tile.id).owner) {
+      startAuction(player, tile);
+      return;
+    }
+    finishTurnAfterRoll(player, Boolean(game.lastRoll?.isDouble));
+  }
+
+  function auctionActorId() {
+    return online.active ? online.playerId : currentPlayer()?.id ?? null;
+  }
+
+  function auctionActivePlayers(auction = game?.auction) {
+    if (!auction) return [];
+    return auction.participants.filter((id) => !auction.passed.includes(id));
+  }
+
+  function startAuction(player, tile) {
+    if (!game || getProperty(tile.id).owner) return;
+    game.phase = "auction";
+    game.auction = {
+      propertyId: tile.id,
+      turnPlayerId: player.id,
+      participants: alivePlayers().map((item) => item.id),
+      passed: [],
+      highBid: 0,
+      highBidderId: null,
+      version: 1,
+      startedAt: Date.now(),
+    };
+    lastAuctionSignature = null;
+    addLog(`${tileLabel(tile)} 进入拍卖，所有存活玩家都可以竞价。`);
+    playSound("trade");
+    saveGame();
+    renderAll();
+  }
+
+  function auctionSignature(auction) {
+    return [auction.propertyId, auction.version, auction.highBid, auction.highBidderId, auction.passed.join(".")].join(":");
+  }
+
+  function renderAuction() {
+    const auction = game?.auction;
+    if (!auction) {
+      lastAuctionSignature = null;
+      if (dom.genericModal?.dataset.mode === "auction") hideGeneric();
+      return;
+    }
+    const signature = auctionSignature(auction);
+    if (signature === lastAuctionSignature && dom.genericModal.classList.contains("show")) return;
+    lastAuctionSignature = signature;
+    showAuctionModal();
+  }
+
+  function showAuctionModal() {
+    const auction = game.auction;
+    const tile = tileById(auction.propertyId);
+    const actorId = auctionActorId();
+    const actor = playerById(actorId);
+    const leader = auction.highBidderId === null ? null : playerById(auction.highBidderId);
+    const activeIds = auctionActivePlayers(auction);
+    const actorPassed = auction.passed.includes(actorId);
+    const actorLeads = auction.highBidderId === actorId;
+    const canBid = Boolean(actor && activeIds.includes(actorId) && !actorLeads && actor.cash > auction.highBid);
+    const minimumBid = Math.max(1, Number(auction.highBid) + 1);
+    const suggestedBid = Math.min(actor?.cash || 0, Math.max(minimumBid, Number(auction.highBid) + 10));
+    const participantRows = auction.participants
+      .map((id) => {
+        const participant = playerById(id);
+        if (!participant) return "";
+        const passed = auction.passed.includes(id);
+        const leading = auction.highBidderId === id;
+        return `<div class="auction-player${passed ? " is-passed" : ""}${leading ? " is-leading" : ""}" style="--auction-color:${participant.color}">
+          <span class="auction-avatar" style="--auction-color:${participant.color}">${escapeHtml(playerInitials(participant.name))}</span>
+          <span><strong>${escapeHtml(participant.name)}</strong><small>${leading ? "当前最高价" : passed ? "已退出" : "等待出价"}</small></span>
+          <em>${money(participant.cash)}</em>
+        </div>`;
+      })
+      .join("");
+    showGeneric(
+      `
+        <div class="auction-head">
+          <span class="auction-gavel">${icon("gavel")}</span>
+          <span><span class="modal-kicker">PROPERTY AUCTION</span><h2 class="modal-title">${escapeHtml(tile.name)} 拍卖</h2></span>
+          <span class="auction-live"><i></i>${activeIds.length} 人竞拍中</span>
+        </div>
+        <div class="auction-property" style="--auction-property-color:${tileColor(tile)}">
+          <span class="auction-property-swatch"></span>
+          <span><small>${escapeHtml(tile.country ? `${COUNTRIES[tile.country].name} · ${tile.name}` : tile.type === "transport" ? "环球交通" : "公共事业")}</small><strong>${escapeHtml(tile.name)}</strong></span>
+          <em>原价 ${money(tile.price)}</em>
+        </div>
+        <div class="auction-stats">
+          <div><span>当前最高价</span><strong>${money(auction.highBid || 0)}</strong></div>
+          <div><span>领先玩家</span><strong>${leader ? escapeHtml(leader.name) : "暂无"}</strong></div>
+          <div><span>最低加价</span><strong>${money(minimumBid)}</strong></div>
+        </div>
+        <div class="auction-player-grid">${participantRows}</div>
+        ${
+          actor && !actorPassed && !actorLeads
+            ? `
+              <div class="auction-bid-panel">
+                <div class="auction-bid-top"><span>${escapeHtml(actor.name)} 出价</span><small>可用现金 ${money(actor.cash)}</small></div>
+                <div class="auction-bid-controls">
+                  <div class="auction-cash-input"><span>$</span><input id="auctionBidInput" type="number" min="${minimumBid}" max="${actor.cash}" value="${suggestedBid}"></div>
+                  <div class="auction-quick-bids">
+                    <button type="button" data-auction-add="10">+10</button>
+                    <button type="button" data-auction-add="50">+50</button>
+                    <button type="button" data-auction-add="100">+100</button>
+                  </div>
+                </div>
+                <div class="auction-actions">
+                  <button class="auction-bid-button" id="placeAuctionBidBtn" type="button" ${canBid ? "" : "disabled"}>${icon("gavel")}确认出价</button>
+                  <button class="modal-button ghost" id="passAuctionBtn" type="button" ${actorLeads ? "disabled" : ""}>退出竞拍</button>
+                </div>
+              </div>`
+            : `<div class="auction-observer">${
+                actorLeads
+                  ? "你目前领先，等待其他玩家出价或退出。"
+                  : actorPassed
+                    ? "你已经退出本次拍卖，等待结果。"
+                    : "你当前无法参与这次拍卖。"
+              }</div>`
+        }
+        <p class="auction-note">领先者不能直接退出。其他竞拍者全部退出后，最高价自动成交。</p>
+      `,
+      { dismissible: false, cardClass: "auction-modal-card" },
+    );
+    dom.genericModal.dataset.mode = "auction";
+    const bidInput = document.getElementById("auctionBidInput");
+    document.querySelectorAll("[data-auction-add]").forEach((button) => {
+      button.addEventListener("click", () => {
+        if (!bidInput) return;
+        const amount = Number(auction.highBid) + Number(button.dataset.auctionAdd);
+        bidInput.value = String(Math.min(Number(bidInput.max), Math.max(minimumBid, amount)));
+      });
+    });
+    bind("placeAuctionBidBtn", "click", () => placeAuctionBid(Number(bidInput?.value)));
+    bind("passAuctionBtn", "click", passAuction);
+  }
+
+  function placeAuctionBid(amount) {
+    const auction = game?.auction;
+    if (!auction) return;
+    const actor = playerById(auctionActorId());
+    if (!actor || auction.passed.includes(actor.id)) return;
+    if (auction.highBidderId === actor.id) {
+      showToast("你已经是当前最高价。", "gavel");
+      return;
+    }
+    const bid = Math.round(Number(amount) || 0);
+    if (bid <= auction.highBid || bid > actor.cash) {
+      showToast(`出价必须高于 ${money(auction.highBid)}，且不能超过现金。`, "circle-alert");
+      return;
+    }
+    auction.highBid = bid;
+    auction.highBidderId = actor.id;
+    auction.version += 1;
+    addLog(`${actor.name} 为 ${tileLabel(tileById(auction.propertyId))} 出价 ${money(bid)}。`);
+    playSound("trade");
+    saveGame();
+    renderAll();
+  }
+
+  function passAuction() {
+    const auction = game?.auction;
+    if (!auction) return;
+    const actor = playerById(auctionActorId());
+    if (!actor || auction.passed.includes(actor.id)) return;
+    if (auction.highBidderId === actor.id) {
+      showToast("领先者不能直接退出，等待其他人超过当前最高价。", "gavel");
+      return;
+    }
+    auction.passed.push(actor.id);
+    auction.version += 1;
+    addLog(`${actor.name} 退出 ${tileLabel(tileById(auction.propertyId))} 的拍卖。`);
+    const remaining = auctionActivePlayers(auction);
+    if (!remaining.length || (remaining.length === 1 && auction.highBidderId !== null)) {
+      finalizeAuction();
+      return;
+    }
+    saveGame();
+    renderAll();
+  }
+
+  function finalizeAuction() {
+    const auction = game?.auction;
+    if (!auction) return;
+    const tile = tileById(auction.propertyId);
+    const winner = auction.highBidderId === null ? null : playerById(auction.highBidderId);
+    if (winner && auction.highBid > 0 && winner.cash >= auction.highBid && !getProperty(tile.id).owner) {
+      winner.cash -= auction.highBid;
+      setPropertyOwner(tile.id, winner.id);
+      setEffect("purchase", {
+        tileId: tile.id,
+        playerId: winner.id,
+        amount: auction.highBid,
+        color: tileColor(tile),
+      });
+      addLog(`${winner.name} 以 ${money(auction.highBid)} 赢得 ${tileLabel(tile)} 的拍卖。`);
+      showToast(`${winner.name} 赢得 ${tile.name}，成交价 ${money(auction.highBid)}。`, "gavel");
+      playSound("buy");
+    } else {
+      addLog(`${tileLabel(tile)} 拍卖流拍，仍然无人持有。`);
+      showToast("无人出价，本次拍卖流拍。", "gavel");
+    }
+    game.auction = null;
+    game.phase = "end";
+    lastAuctionSignature = null;
+    saveGame();
+    renderAll();
   }
 
   function propertyPreviewHtml(tile) {
@@ -2715,6 +2939,7 @@
           ${ruleChip("允许抵押", settings.allowMortgage)}
           ${ruleChip("均建房屋", settings.evenBuild)}
           ${ruleChip("随机先手", settings.randomFirstPlayer)}
+          ${ruleChip("购买转拍卖", settings.auction)}
           ${ruleChip("监狱收租", settings.jailCollectRent)}
         </div>
         <div class="help-grid">
@@ -2884,6 +3109,7 @@
       [dom.mortgageRuleToggle, roomSettings.allowMortgage],
       [dom.evenBuildToggle, roomSettings.evenBuild],
       [dom.randomFirstToggle, roomSettings.randomFirstPlayer],
+      [dom.auctionToggle, roomSettings.auction],
     ].forEach(([toggle, checked]) => {
       toggle.checked = checked;
       toggle.disabled = !canEditRules;
@@ -3080,9 +3306,13 @@
     normalized.phase =
       normalized.phase === "gameover"
         ? "gameover"
-        : ["roll", "end", "action"].includes(normalized.phase)
+        : ["roll", "end", "action", "auction"].includes(normalized.phase)
           ? normalized.phase
           : "roll";
+    if (normalized.phase === "auction" && !normalized.auction?.propertyId) {
+      normalized.phase = "end";
+      normalized.auction = null;
+    }
     return normalized;
   }
 
@@ -3253,6 +3483,7 @@
       [dom.mortgageRuleToggle, "allowMortgage"],
       [dom.evenBuildToggle, "evenBuild"],
       [dom.randomFirstToggle, "randomFirstPlayer"],
+      [dom.auctionToggle, "auction"],
     ].forEach(([toggle, key]) => {
       toggle.addEventListener("change", () => updateRoomSettings({ [key]: toggle.checked }));
     });

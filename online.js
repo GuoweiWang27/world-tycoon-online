@@ -484,6 +484,7 @@
         allowMortgage: settings.allowMortgage !== false,
         evenBuild: settings.evenBuild !== false,
         randomFirstPlayer: settings.randomFirstPlayer !== false,
+        auction: settings.auction !== false,
       };
     }
 
