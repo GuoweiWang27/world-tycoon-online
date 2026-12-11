@@ -736,10 +736,13 @@
   }
 
   function tileCoordinates(index) {
-    if (index <= 11) return { row: 12, col: 12 - index, edge: "bottom" };
-    if (index <= 22) return { row: 12 - (index - 11), col: 1, edge: "left" };
-    if (index <= 33) return { row: 1, col: 1 + (index - 22), edge: "top" };
-    return { row: 1 + (index - 33), col: 12, edge: "right" };
+    if (index <= 9) return { row: 11, col: 11 - index, edge: "bottom" };
+    if (index === 10) return { row: 11, col: 1, edge: "bottom" };
+    if (index <= 19) return { row: 11 - (index - 10), col: 1, edge: "left" };
+    if (index === 20) return { row: 1, col: 1, edge: "top" };
+    if (index <= 29) return { row: 1, col: 1 + (index - 20), edge: "top" };
+    if (index === 30) return { row: 1, col: 11, edge: "top" };
+    return { row: 1 + (index - 30), col: 11, edge: "right" };
   }
 
   function renderBoard() {
