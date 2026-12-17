@@ -2,15 +2,24 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
   <meta name="theme-color" content="#130f1d">
-  <title>环球大亨 · 最多 8 人在线</title>
+  <meta name="color-scheme" content="dark">
+  <meta name="format-detection" content="telephone=no">
+  <title>大穷B Monopoly · 最多 8 人在线</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <div class="app-shell">
     <header class="topbar">
+      <div class="brand" aria-label="大穷B · 在线版">
+        <span class="brand-mark" aria-hidden="true"><i data-lucide="earth"></i></span>
+        <span class="brand-copy">
+          <span class="brand-name">大穷B</span>
+          <span class="brand-caption">Monopoly · 在线版</span>
+        </span>
+      </div>
       <div class="topbar-actions">
         <div class="session-chip" id="sessionChip" hidden>
           <span class="session-avatar" id="sessionAvatar">?</span>
@@ -27,6 +36,10 @@
           <i data-lucide="flag"></i>
           <span id="roundLabel">等待开局</span>
         </div>
+        <button class="stats-pill" id="statsBtn" type="button" aria-label="再次打开本局统计" title="本局统计" hidden>
+          <i data-lucide="chart-column"></i>
+          <span>本局统计</span>
+        </button>
         <button class="icon-button" id="rulesBtn" type="button" aria-label="查看规则" title="查看规则">
           <i data-lucide="circle-help"></i>
         </button>
@@ -40,6 +53,15 @@
     </header>
 
     <main class="game-layout" id="gameLayout">
+      <fieldset class="mobile-view-tabs" aria-label="手机端对局视图">
+        <legend class="visually-hidden">手机端对局视图</legend>
+        <input class="mobile-view-input" type="radio" name="mobileGameView" id="mobileViewBoard" checked>
+        <label for="mobileViewBoard"><i data-lucide="layout-grid"></i><span>棋盘</span></label>
+        <input class="mobile-view-input" type="radio" name="mobileGameView" id="mobileViewPlayers">
+        <label for="mobileViewPlayers"><i data-lucide="users"></i><span>玩家</span></label>
+        <input class="mobile-view-input" type="radio" name="mobileGameView" id="mobileViewLog">
+        <label for="mobileViewLog"><i data-lucide="list"></i><span>动态</span></label>
+      </fieldset>
       <section class="board-section" aria-label="游戏棋盘">
         <div class="board-frame">
           <div class="board" id="board">
@@ -47,31 +69,23 @@
               <div class="center-map" aria-hidden="true">
                 <svg viewBox="0 0 620 330" role="presentation">
                   <g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M54 99l20-24 38-7 22-19 28 12 12 28-16 20-27 3-11 18-34 2-18-15z"/>
-                    <path d="M161 73l16-18 28 5 12 16-16 20-28 6z"/>
-                    <path d="M175 184l26-16 25 16-5 36-19 32-19-23z"/>
-                    <path d="M285 71l25-18 30 9 13 14 43-13 52 9 28 26-8 23-37 2-16 13-35-5-21 15-29-9-24 13-24-22 8-30z"/>
-                    <path d="M311 145l26-12 35 9 16 31-13 35-21 31-32-4-24-33z"/>
-                    <path d="M423 173l28-8 28 19-3 29-30 14-30-20z"/>
-                    <path d="M492 217l38-12 35 14 13 26-23 20-46-3-25-24z"/>
-                    <path d="M509 74l22-12 24 13-5 22-30 4z"/>
-                  </g>
-                  <g fill="currentColor">
-                    <circle cx="92" cy="88" r="4"/>
-                    <circle cx="186" cy="189" r="4"/>
-                    <circle cx="288" cy="127" r="4"/>
-                    <circle cx="371" cy="107" r="4"/>
-                    <circle cx="337" cy="196" r="4"/>
-                    <circle cx="448" cy="198" r="4"/>
-                    <circle cx="524" cy="236" r="4"/>
-                    <circle cx="432" cy="75" r="4"/>
+                    <rect x="70" y="20" width="480" height="290" rx="14"/>
+                    <rect x="122" y="64" width="376" height="202" rx="8"/>
+                    <rect x="70" y="20" width="52" height="52" rx="6"/>
+                    <rect x="498" y="20" width="52" height="52" rx="6"/>
+                    <rect x="70" y="258" width="52" height="52" rx="6"/>
+                    <rect x="498" y="258" width="52" height="52" rx="6"/>
+                    <path d="M310 96l30 39-30 39-30-39z"/>
+                    <circle cx="310" cy="135" r="10"/>
+                    <path d="M170 135h72M378 135h72M310 64v22M310 184v21"/>
+                    <path d="M86 36h20M86 36v20M514 36h-20M514 36v20M86 294h20M86 294v-20M514 294h-20M514 294v-20"/>
                   </g>
                 </svg>
               </div>
               <div class="center-wordmark">
                 <span class="center-kicker">THE WORLD EDITION</span>
-                <h1>环球<br><strong>大亨</strong></h1>
-                <p>11 个国家 · 30 处产业</p>
+                <h1>大穷<strong>B</strong></h1>
+                <p>8 个国家 · 28 处产业</p>
               </div>
               <div class="turn-console" id="turnConsole">
                 <div class="console-turn">
@@ -92,14 +106,14 @@
                     <span>掷骰子</span>
                   </button>
                   <button class="end-turn-button" id="endTurnBtn" type="button" disabled>
-                    <i data-lucide="flag-checkered"></i>
+                    <i data-lucide="flag"></i>
                     <span>结束回合</span>
                   </button>
                 </div>
                 <div class="console-hint" id="consoleHint">创建房间并邀请 2—8 位朋友</div>
               </div>
             </div>
-            <div class="tokens-layer" id="tokensLayer" aria-hidden="true"></div>
+            <div class="tokens-layer" id="tokensLayer"></div>
             <div class="effects-layer" id="effectsLayer" aria-hidden="true"></div>
           </div>
         </div>
@@ -118,7 +132,7 @@
             <div class="current-token" id="currentToken">?</div>
             <div class="meta-copy">
               <strong id="currentPosition">起点</strong>
-              <span id="currentStatus">创建或加入房间，开始环球旅程</span>
+              <span id="currentStatus">创建或加入房间，开始对局</span>
             </div>
           </div>
           <div class="game-rule-strip" aria-label="本局规则">
@@ -138,6 +152,10 @@
             <button class="text-button jail-bail" id="bailBtn" type="button" hidden>
               <i data-lucide="key-round"></i>
               支付保释金
+            </button>
+            <button class="text-button jail-bail" id="pardonBtn" type="button" hidden>
+              <i data-lucide="key-round"></i>
+              使用免罪卡
             </button>
           </div>
         </section>
@@ -178,31 +196,38 @@
     <div class="modal setup-modal">
       <div class="setup-art">
         <div class="setup-art-top">
-          <span>GLOBAL PROPERTY TRADING GAME</span>
-          <i data-lucide="globe-2"></i>
+          <span>WORLD PROPERTY TRADING GAME</span>
+          <i data-lucide="dices"></i>
+        </div>
+        <div class="setup-colorbar" aria-hidden="true">
+          <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
         </div>
         <div class="setup-visual">
           <div class="globe-ring ring-one"></div>
           <div class="globe-ring ring-two"></div>
           <div class="globe-ring ring-three"></div>
-          <div class="globe-core"><i data-lucide="earth"></i></div>
-          <span class="orbit-tag tag-one">北京</span>
+          <div class="globe-core"><i data-lucide="landmark"></i></div>
+          <span class="orbit-tag tag-one">里约</span>
           <span class="orbit-tag tag-two">巴黎</span>
-          <span class="orbit-tag tag-three">里约</span>
-          <span class="orbit-tag tag-four">悉尼</span>
+          <span class="orbit-tag tag-three">北京</span>
+          <span class="orbit-tag tag-four">纽约</span>
         </div>
         <div class="setup-art-copy">
-          <h2 id="setupTitle">把朋友<br>拉进世界</h2>
+          <h2 id="setupTitle">把朋友<br>拉进牌局</h2>
           <p>创建一间房，把链接转发给朋友。每个人只控制自己的角色，掷骰、买地、交易和收租会实时同步。</p>
         </div>
         <div class="setup-features">
           <span><i data-lucide="users"></i>最多 8 人</span>
-          <span><i data-lucide="map"></i>11 个国家</span>
+          <span><i data-lucide="globe-2"></i>8 个国家</span>
           <span><i data-lucide="radio"></i>实时同步</span>
         </div>
       </div>
 
       <div class="setup-form">
+        <div class="modal-brand">
+          <span class="modal-brand-name">大穷B</span>
+          <span class="modal-brand-tag">Monopoly · 世界版</span>
+        </div>
         <div class="form-head">
           <div>
             <span class="section-kicker">ONLINE ROOM</span>
@@ -242,6 +267,23 @@
             <input id="onlineNameInput" type="text" maxlength="12" autocomplete="nickname" placeholder="输入 2—12 个字符">
           </div>
 
+          <div class="player-color-field">
+            <div class="player-color-heading">
+              <label class="field-label">选择你的颜色</label>
+              <strong id="selectedColorName">珊瑚红</strong>
+            </div>
+            <div class="player-color-picker" id="playerColorPicker" role="radiogroup" aria-label="选择玩家颜色">
+              <button class="player-color-option is-selected" style="--choice-color:#dc4f3f" type="button" data-player-color="#dc4f3f" aria-label="珊瑚红" aria-checked="true" role="radio"><span></span><small>珊瑚红</small></button>
+              <button class="player-color-option" style="--choice-color:#2576b8" type="button" data-player-color="#2576b8" aria-label="湖水蓝" aria-checked="false" role="radio"><span></span><small>湖水蓝</small></button>
+              <button class="player-color-option" style="--choice-color:#e0a929" type="button" data-player-color="#e0a929" aria-label="琥珀黄" aria-checked="false" role="radio"><span></span><small>琥珀黄</small></button>
+              <button class="player-color-option" style="--choice-color:#2b9a6b" type="button" data-player-color="#2b9a6b" aria-label="森林绿" aria-checked="false" role="radio"><span></span><small>森林绿</small></button>
+              <button class="player-color-option" style="--choice-color:#8c5bb4" type="button" data-player-color="#8c5bb4" aria-label="葡萄紫" aria-checked="false" role="radio"><span></span><small>葡萄紫</small></button>
+              <button class="player-color-option" style="--choice-color:#dc7728" type="button" data-player-color="#dc7728" aria-label="落日橙" aria-checked="false" role="radio"><span></span><small>落日橙</small></button>
+              <button class="player-color-option" style="--choice-color:#189eaa" type="button" data-player-color="#189eaa" aria-label="海松青" aria-checked="false" role="radio"><span></span><small>海松青</small></button>
+              <button class="player-color-option" style="--choice-color:#d24c84" type="button" data-player-color="#d24c84" aria-label="山茶粉" aria-checked="false" role="radio"><span></span><small>山茶粉</small></button>
+            </div>
+          </div>
+
           <button class="start-button create-room-button" id="createRoomBtn" type="button">
             <span>创建新房间</span>
             <i data-lucide="plus"></i>
@@ -249,7 +291,7 @@
 
           <div class="room-divider"><span>或加入朋友的房间</span></div>
           <div class="join-room-row">
-            <input id="roomCodeInput" type="text" maxlength="6" autocomplete="off" placeholder="6 位房间号">
+            <input id="roomCodeInput" type="text" maxlength="6" autocomplete="off" aria-label="6 位房间号" placeholder="6 位房间号">
             <button class="join-room-button" id="joinRoomBtn" type="button">
               <span>加入</span>
               <i data-lucide="arrow-right"></i>
@@ -311,7 +353,7 @@
             </label>
             <div class="advanced-rule-grid" aria-label="更多房间规则">
               <label class="compact-rule" for="rentDoubleToggle">
-                <input id="rentDoubleToggle" type="checkbox" checked>
+                <input id="rentDoubleToggle" type="checkbox">
                 <span>成套租金 ×2</span>
               </label>
               <label class="compact-rule" for="vacationCashToggle">
@@ -319,7 +361,7 @@
                 <span>度假金池</span>
               </label>
               <label class="compact-rule" for="mortgageRuleToggle">
-                <input id="mortgageRuleToggle" type="checkbox" checked>
+                <input id="mortgageRuleToggle" type="checkbox">
                 <span>允许抵押</span>
               </label>
               <label class="compact-rule" for="evenBuildToggle">
@@ -331,7 +373,7 @@
                 <span>随机先手</span>
               </label>
               <label class="compact-rule" for="auctionToggle">
-                <input id="auctionToggle" type="checkbox" checked>
+                <input id="auctionToggle" type="checkbox">
                 <span>放弃购买转拍卖</span>
               </label>
             </div>
@@ -339,6 +381,10 @@
           <div class="lobby-player-head">
             <span>玩家席位</span>
             <strong>最多 8 人</strong>
+            <button class="secondary-button compact add-bot-button" id="addBotBtn" type="button" hidden>
+              <i data-lucide="plus"></i>
+              <span id="addBotLabel">添加机器人</span>
+            </button>
           </div>
           <div class="lobby-player-grid" id="lobbyPlayerGrid"></div>
           <button class="start-button" id="startGameBtn" type="button">
@@ -356,7 +402,7 @@
     </div>
   </div>
 
-  <div class="modal-backdrop" id="genericModal" role="dialog" aria-modal="true" aria-labelledby="genericTitle">
+  <div class="modal-backdrop" id="genericModal" role="dialog" aria-modal="true">
     <div class="modal generic-modal" id="genericModalCard">
       <button class="modal-close" id="genericCloseBtn" type="button" aria-label="关闭">
         <i data-lucide="x"></i>
@@ -369,6 +415,7 @@
 
   <script src="lucide.min.js"></script>
   <script src="board-data.js"></script>
+  <script src="stats.js"></script>
   <script src="mqtt.min.js"></script>
   <script src="online.js"></script>
   <script src="game.js"></script>
